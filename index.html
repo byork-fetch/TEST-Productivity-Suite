@@ -3361,14 +3361,15 @@ function setTrendsGran(g, quiet){
 // what's loaded. force=true (🔄 Refresh) always asks the server again.
 function loadTrends(force){
   var have = state.tr.data;
-  if (!force && have && have.monthsBack >= state.tr.monthsBack) { renderTrends(); return; }
+  var need = Math.min(12, state.tr.monthsBack + 1); // one extra so "last full month" always has its earlier month
+  if (!force && have && have.monthsBack >= need) { renderTrends(); return; }
   if (state.tr.loading) return;
   state.tr.loading = true;
   var body = document.getElementById("trBody");
   if (body && !have) body.innerHTML = '<div class="loading-center"><div class="spinner"></div></div>';
   document.getElementById("trDesc").textContent = "Loading " + state.tr.monthsBack + " month" + (state.tr.monthsBack===1?"":"s") + " of history… this can take a minute the first time.";
   var t0 = Date.now();
-  apiGet("getTrendsData", { monthsBack: Math.max(state.tr.monthsBack, have && !force ? have.monthsBack : 0) }).then(function(d){
+  apiGet("getTrendsData", { monthsBack: Math.max(need, have && !force ? have.monthsBack : 0) }).then(function(d){
     console.log("[Trends] getTrendsData took " + ((Date.now()-t0)/1000).toFixed(1) + "s", d && d.error ? "ERROR: " + d.error : ((d && d.rows || []).length + " rows"));
     if (!d || d.error) throw new Error((d && d.error) || "No data");
     state.tr.data = d;
@@ -3453,7 +3454,7 @@ function trGroup(rows, gran){
   return out;
 }
 function trLabel(key, gran){
-  if (gran === "month") { var p = key.split("-"); return new Date(+p[0], +p[1]-1, 1).toLocaleDateString("en-US", { month:"short", year:"2-digit" }); }
+  if (gran === "month") { var p = key.split("-"); return new Date(+p[0], +p[1]-1, 1).toLocaleDateString("en-US", { month:"short", year:"numeric" }); }
   return new Date(key + "T00:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric" });
 }
 // Derived numbers for one bucket (null = nothing to show).
@@ -3499,19 +3500,27 @@ function renderTrends(){
   var ctLabel = state.tr.caseType === "all" ? "" : " · case stats: " + (isVectorTypeValue(state.tr.caseType) ? "Vector Review " + vectorStreamName(state.tr.caseType.slice(2)) : "Kount " + KOUNT_TYPE_LABEL[state.tr.caseType]) + " only";
   document.getElementById("trDesc").textContent = trLabelLong(thenKey) + " vs " + trLabelLong(nowKey) + (partial ? " (so far, " + daysSoFar + " day" + (daysSoFar===1?"":"s") + ")" : "") + ctLabel;
 
-  var thenB = months[thenKey] || trNewBucket(), nowB = months[nowKey] || trNewBucket();
-  var T = trStats(thenB), N = trStats(nowB);
-  var thenEmpty = !Object.keys(thenB.names).length, nowEmpty = !Object.keys(nowB.names).length;
+  // v4.4.3: every month from "then" to "now", one column each.
+  var colKeys = trMonthRange(thenKey, nowKey);
+  var colB = colKeys.map(function(k){ return months[k] || trNewBucket(); });
+  var cols = colB.map(trStats);
+  var thenEmpty = !Object.keys(colB[0].names).length, nowEmpty = !Object.keys(colB[colB.length - 1].names).length;
   var notes = '';
   if (thenEmpty) notes += '<p class="pace-card-sub" style="color:#b07a00">No data for ' + esc(trLabelLong(thenKey)) + '. Months older than 2 months come from the archive sheet; if this stays empty, the archive isn\'t connected to this backend.</p>';
   if (nowEmpty && partial) notes += '<p class="pace-card-sub" style="color:#b07a00">Nothing recorded in ' + esc(trLabelLong(nowKey)) + ' yet. <button type="button" class="role-aht-link" onclick="setTrendsNowMode(\'last\')">Compare with ' + esc(trLabelLong(trPrevMonthKey(curKey))) + ' instead</button></p>';
   var html = '';
+
+  // AHT tiles over the whole selected range (same look as the dashboard's).
+  html += '<h2 class="section-heading">⏱️ Average handle time · ' + esc(trLabelLong(thenKey)) + ' – ' + esc(nowLabel) + '</h2>'
+    + '<div class="stats-grid-centered">' + trAhtTiles(trMergeBuckets(colB)) + '</div>';
+
+  var headCells = colKeys.map(function(k, i){ return '<th class="n">' + esc(trLabel(k, "month")) + (partial && i === colKeys.length - 1 ? ' <span style="font-weight:400;color:var(--text-muted)">(so far)</span>' : '') + '</th>'; }).join("");
   html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>' + esc(trLabelLong(thenKey)) + ' vs ' + esc(nowLabel) + '</h2>'
-    + (partial ? '<p class="pace-card-sub">This month is still in progress, so totals (cases, hours, overtime) don\'t get a change arrow. Rates and averages do, since they compare fairly.'+(daysSoFar < 7 ? ' Early in the month, rates swing a lot on a few days of data, so you may want "last full month" instead.' : '')+'</p>'
-               : '<p class="pace-card-sub">Two full months, so every row gets a change arrow.</p>')
+    + '<p class="pace-card-sub">Every month in between gets its own column. Change compares the first month with the last.'
+    + (partial ? ' This month is still in progress, so its totals (cases, hours, overtime) don\'t get a change arrow; rates and averages do.' + (daysSoFar < 7 ? ' Early in the month, rates swing a lot on a few days of data, so you may want "last full month" instead.' : '') : '') + '</p>'
     + notes + '</div>'
-    + '<div class="card-body"><div class="table-wrap"><table class="wow-table"><thead><tr><th>Metric</th><th class="n">' + esc(trLabelLong(thenKey)) + '</th><th class="n">' + esc(nowLabel) + '</th><th class="n">Change</th></tr></thead><tbody>'
-    + trCompareRows(T, N, partial) + '</tbody></table></div></div></div>';
+    + '<div class="card-body"><div class="table-wrap"><table class="wow-table" style="min-width:' + (360 + colKeys.length * 95) + 'px"><thead><tr><th>Metric</th>' + headCells + '<th class="n">Change</th></tr></thead><tbody>'
+    + trCompareRows(cols, partial) + '</tbody></table></div></div></div>';
 
   var charts = [
     ["trcCases","Cases by platform","cases per " + gran],
@@ -3549,47 +3558,81 @@ function trGroupFrom(rows, gran, fromYmd){
   return out;
 }
 
-function trCompareRows(T, N, partial){
-  var out = [];
+function trCompareRows(cols, partial){
+  var out = [], n = cols.length, first = cols[0], last = cols[n - 1];
   var n1 = function(v){ return v == null ? "–" : (Math.round(v * 10) / 10).toString(); };
   var n0 = function(v){ return v == null ? "–" : String(Math.round(v)); };
   var sec = function(v){ return v == null ? "—" : fmtSeconds(Math.round(v)); };
   var pct = function(v){ return v == null ? "–" : Math.round(v) + "%"; };
   var dur = function(v){ return v == null || v < 60 ? "–" : fmtDurationShort(Math.round(v)); };
   var r = function(v){ return v == null ? null : Math.round(v); };
-  function group(t){ out.push('<tr class="wow-group"><td colspan="4">' + t + '</td></tr>'); }
-  function row(label, a, b, fmt, kind, better){ out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n">' + wowChange(b, a, kind, better) + '</td></tr>'); }
-  // Totals for a month still in progress would always look like a drop, so no arrow.
-  function total(label, a, b, fmt){
-    if (!partial) { row(label, a, b, fmt, "count", null); return; }
-    out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n"><span class="wow-flat">month in progress</span></td></tr>');
+  function group(t){ out.push('<tr class="wow-group"><td colspan="' + (n + 2) + '">' + t + '</td></tr>'); }
+  // get(stats) -> value for one month
+  function line(label, get, fmt, kind, better, isTotal){
+    var vals = cols.map(get);
+    var change = (isTotal && partial) ? '<span class="wow-flat">month in progress</span>' : wowChange(vals[n - 1], vals[0], kind, better);
+    out.push('<tr><td>' + label + '</td>' + vals.map(function(v){ return '<td class="n">' + fmt(v) + '</td>'; }).join("") + '<td class="n">' + change + '</td></tr>');
   }
+  function row(label, get, fmt, kind, better){ line(label, get, fmt, kind, better, false); }
+  function total(label, get, fmt){ line(label, get, fmt, "count", null, true); }
+  var anyPlat = function(p){ return cols.some(function(c){ return c.platCount(p); }); };
+  var plats = TR_PLATFORMS.filter(anyPlat), types = trTypeKeys(cols);
   group("Cases");
-  total("Cases", T.cases, N.cases, n0);
-  row("Cases per analyst per day", T.casesPerDay, N.casesPerDay, n1, "count", "up");
-  total("People working", T.people, N.people, n0);
-  TR_PLATFORMS.forEach(function(p){ if (T.platCount(p) || N.platCount(p)) total("&nbsp;&nbsp;" + esc(p), T.platCount(p), N.platCount(p), n0); });
-  trTypeKeys(T, N).forEach(function(k){ total("&nbsp;&nbsp;" + trTypeLabelHtml(k), T.typeCount(k), N.typeCount(k), n0); });
+  total("Cases", function(c){ return c.cases; }, n0);
+  row("Cases per analyst per day", function(c){ return c.casesPerDay; }, n1, "count", "up");
+  total("People working", function(c){ return c.people; }, n0);
+  plats.forEach(function(p){ total("&nbsp;&nbsp;" + esc(p), function(c){ return c.platCount(p); }, n0); });
+  types.forEach(function(k){ total("&nbsp;&nbsp;" + trTypeLabelHtml(k), function(c){ return c.typeCount(k); }, n0); });
   group("Handle time (AHT)");
-  row("All cases", r(T.aht), r(N.aht), sec, "secs", "down");
-  TR_PLATFORMS.forEach(function(p){ if (T.platCount(p) || N.platCount(p)) row("&nbsp;&nbsp;" + esc(p), r(T.platAht(p)), r(N.platAht(p)), sec, "secs", "down"); });
-  trTypeKeys(T, N).forEach(function(k){ row("&nbsp;&nbsp;" + trTypeLabelHtml(k), r(T.typeAht(k)), r(N.typeAht(k)), sec, "secs", "down"); });
+  row("All cases", function(c){ return r(c.aht); }, sec, "secs", "down");
+  plats.forEach(function(p){ row("&nbsp;&nbsp;" + esc(p), function(c){ return r(c.platAht(p)); }, sec, "secs", "down"); });
+  types.forEach(function(k){ row("&nbsp;&nbsp;" + trTypeLabelHtml(k), function(c){ return r(c.typeAht(k)); }, sec, "secs", "down"); });
   group("Pace");
-  row("Under pace target", r(T.underPct), r(N.underPct), pct, "pct", "up");
-  TR_PLATFORMS.forEach(function(p){ if (T.platCount(p) || N.platCount(p)) row("&nbsp;&nbsp;" + esc(p), r(T.platUnder(p)), r(N.platUnder(p)), pct, "pct", "up"); });
+  row("Under pace target", function(c){ return r(c.underPct); }, pct, "pct", "up");
+  plats.forEach(function(p){ row("&nbsp;&nbsp;" + esc(p), function(c){ return r(c.platUnder(p)); }, pct, "pct", "up"); });
   group("Time");
-  row("Utilization", r(T.util), r(N.util), pct, "pct", "up");
-  row("Queue time per analyst per day", r(T.queuePerDay), r(N.queuePerDay), dur, "count", "up");
-  row("Untracked time per analyst per day", r(T.untrackedPerDay), r(N.untrackedPerDay), dur, "count", "down");
-  total("Logged time", T.logged, N.logged, dur);
-  total("Overtime", T.ot, N.ot, dur);
-  row("Overtime per person", r(T.otPerPerson), r(N.otPerPerson), dur, "count", null);
+  row("Utilization", function(c){ return r(c.util); }, pct, "pct", "up");
+  row("Queue time per analyst per day", function(c){ return r(c.queuePerDay); }, dur, "count", "up");
+  row("Untracked time per analyst per day", function(c){ return r(c.untrackedPerDay); }, dur, "count", "down");
+  total("Logged time", function(c){ return c.logged; }, dur);
+  total("Overtime", function(c){ return c.ot; }, dur);
+  row("Overtime per person", function(c){ return r(c.otPerPerson); }, dur, "count", null);
   return out.join("");
 }
-// Kount types and Vector streams that appear in either month, in display order.
-function trTypeKeys(T, N){
+// Month keys from a to b inclusive ("2026-07" .. "2026-11").
+function trMonthRange(a, b){
+  var out = [], p = a.split("-").map(Number), d = new Date(p[0], p[1] - 1, 1), guard = 0;
+  while (guard++ < 40) { var k = formatDate(d).slice(0, 7); out.push(k); if (k >= b) break; d = new Date(d.getFullYear(), d.getMonth() + 1, 1); }
+  return out;
+}
+// One bucket holding several months, for the range-wide AHT tiles.
+function trMergeBuckets(list){
+  var m = trNewBucket();
+  list.forEach(function(b){
+    Object.keys(b.names).forEach(function(n){ m.names[n] = 1; });
+    ["days","logged","onClock","queue","untracked","ot","cases","timed","sum","under"].forEach(function(f){ m[f] += b[f]; });
+    ["plat","type"].forEach(function(f){ Object.keys(b[f]).forEach(function(k){ var t = m[f][k] || (m[f][k] = [0,0,0,0]); for (var i = 0; i < 4; i++) t[i] += b[f][k][i]; }); });
+    Object.keys(b.tasks).forEach(function(t){ m.tasks[t] = (m.tasks[t] || 0) + b.tasks[t]; });
+  });
+  return m;
+}
+// Kount, Dispute Review, RADAR (only if it has cases) and Vector Review,
+// with Kount types and Vector streams underneath.
+function trAhtTiles(b){
+  var aht = function(v){ return v && v[1] ? Math.round(v[2] / v[1]) : null; };
+  var sub = function(v){ var timed = v ? v[1] : 0, all = v ? v[0] : 0; return (timed ? "over " + timed.toLocaleString() + " case" + (timed === 1 ? "" : "s") : "no timed cases") + (all > timed ? " · " + (all - timed).toLocaleString() + " not timed" : ""); };
+  var typeLine = function(k, cls, label){ var v = b.type[k]; if (!v || !v[0]) return ""; return '<br><span class="kt ' + cls + '">' + esc(label) + '</span> ' + fmtSeconds(aht(v)) + (v[1] ? ' (' + v[1].toLocaleString() + ')' : ''); };
+  return TR_PLATFORMS.filter(function(p){ return p !== "RADAR" || (b.plat.RADAR && b.plat.RADAR[0]); }).map(function(p){
+    var v = b.plat[p], extra = "";
+    if (p === "Kount") extra = typeLine("Kount|FP", "kt-fp", KOUNT_TYPE_LABEL.FP) + typeLine("Kount|R", "kt-r", KOUNT_TYPE_LABEL.R);
+    if (p === "Vector Review") VECTOR_STREAM_ORDER.forEach(function(c){ extra += typeLine("Vector Review|" + c, "kt-v", vectorStreamName(c)); });
+    return '<div class="stat-card case-card"><div class="stat-label">' + esc(p) + ' AHT</div><div class="stat-value">' + fmtSeconds(aht(v)) + '</div><div class="stat-sub">' + sub(v) + extra + '</div></div>';
+  }).join("");
+}
+// Kount types and Vector streams that appear in any shown month, in display order.
+function trTypeKeys(cols){
   var keys = ["Kount|FP","Kount|R"].concat(VECTOR_STREAM_ORDER.map(function(c){ return "Vector Review|" + c; }));
-  return keys.filter(function(k){ return T.typeCount(k) || N.typeCount(k); });
+  return keys.filter(function(k){ return cols.some(function(c){ return c.typeCount(k); }); });
 }
 function trTypeLabelHtml(k){
   var i = k.indexOf("|"), plat = k.slice(0, i), type = k.slice(i + 1);
