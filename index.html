@@ -258,6 +258,15 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
 .kt{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-weight:700;margin-right:.2rem;}
 .kt-fp{color:hsl(175,70%,30%);} .kt-r{color:hsl(220,80%,50%);}
 .dark .kt-fp{color:hsl(175,60%,58%);} .dark .kt-r{color:hsl(220,85%,72%);}
+/* v4.4.3: Trends page */
+.tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:1.25rem;margin-bottom:1.5rem;}
+@media(max-width:560px){.tr-grid{grid-template-columns:1fr;}}
+.tr-chart{position:relative;height:260px;}
+.tr-controls{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-top:.25rem;}
+.tr-controls label{font-size:.85rem;font-weight:600;color:var(--text-muted);}
+.tr-arrow{color:var(--text-muted);margin:0 .3rem;}
+/* v4.4.3: Vector Review stream (RN_CF, RN_ANOMALIES, ...) */
+.kt-v{color:hsl(275,55%,48%);} .dark .kt-v{color:hsl(275,75%,76%);}
 </style>
 </head>
 <body>
@@ -290,6 +299,7 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
           <button id="themeToggle" class="btn btn-ghost" title="Toggle theme">🌙</button>
           <button id="themePaletteBtn" class="btn btn-ghost" title="Choose theme">🎨</button>
           <button id="teamDirBtn" class="btn btn-ghost" style="display:none">👥 Team Directory</button>
+          <button id="trendsBtn" class="btn btn-ghost" style="display:none">📈 Trends</button>
           <button id="userMgmtBtn" class="btn btn-ghost" style="display:none">⚙️ Users</button>
           <button id="signOutBtn" class="btn btn-ghost">👤 Sign Out</button>
         </div>
@@ -307,7 +317,7 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
             <select id="analystFilter" class="form-select"><option value="all">All Analysts</option></select>
             <select id="teamFilterHeader" class="form-select"><option value="all">All Teams</option></select>
             <select id="roleFilterHeader" class="form-select"><option value="all">All Roles</option></select>
-            <select id="kountTypeFilterHeader" class="form-select" title="Narrow case stats to one kind of Kount event"><option value="all">All Case Types</option><option value="FP">Kount: Fraud Platform (FP)</option><option value="R">Kount: Review (R)</option></select>
+            <select id="kountTypeFilterHeader" class="form-select" title="Narrow case stats to one Kount event type or Vector Review stream"><option value="all">All Case Types</option></select>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap">
             <div class="platform-filter-row" id="periodControls" style="margin:0"></div>
@@ -383,13 +393,7 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
           </div>
         </div>
       </div>
-      <div class="collapsible" id="trendsSection" data-supervisor-only="1">
-        <button class="collapsible-trigger" onclick="toggleTrendsSection()"><span>📈 Case Trends (Last 12 Weeks)</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="collapsible-content" id="trendsContent">
-          <p style="font-size:.8rem;color:var(--text-muted);margin-bottom:1rem">Weekly case volume and average handle time, scoped to whichever analyst is currently selected. Includes every case type (the Kount type filter doesn't apply here).</p>
-          <div class="chart-wrap" style="height:300px"><canvas id="trendsChart"></canvas></div>
-        </div>
-      </div>
+      <!-- v4.4.3: Case Trends (Last 12 Weeks) moved to the Trends page. -->
       <div class="collapsible">
         <button class="collapsible-trigger" onclick="toggleCollapsible('timeLog')"><span>Detailed Time Log</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="collapsible-content" id="timeLogContent">
@@ -426,7 +430,8 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
               <select id="caseLogAnalystFilterSelect" class="form-select" style="width:auto"><option value="all">All Analysts</option></select>
               <select id="caseSourceFilterSelect" class="form-select" style="width:auto"><option value="all">All Sources</option></select>
-              <select id="caseKountTypeFilterSelect" class="form-select" style="width:auto;display:none" title="Kount event type"><option value="all">All Kount Types</option><option value="FP">FP: Fraud Platform</option><option value="R">R: Review</option><option value="untagged">Untagged (before 4.4.2)</option></select>
+              <select id="caseKountTypeFilterSelect" class="form-select" style="width:auto;display:none" title="Kount event type"><option value="all">All Kount Types</option><option value="FP">Fraud Platform</option><option value="R">Rules Review</option><option value="untagged">Untagged (before 4.4.2)</option></select>
+              <select id="caseVectorStreamFilterSelect" class="form-select" style="width:auto;display:none" title="Vector Review stream"><option value="all">All Vector Streams</option></select>
               <input type="text" id="caseSearchInput" class="date-input" placeholder="Search Case ID…" style="width:160px"/>
               <button class="btn btn-outline btn-sm" id="caseOverTargetBtn" type="button" onclick="toggleCaseOverTarget()" aria-pressed="false">Over target only</button>
               <button class="btn btn-outline btn-sm" onclick="exportCaseLogCSV()">⬇ Export CSV</button>
@@ -498,6 +503,36 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
       <div id="attentionBanner"></div>
       <div id="archivedBanner"></div>
       <div id="teamContent"><div class="loading-center"><div class="spinner"></div></div></div>
+    </div>
+
+    <!-- v4.4.3: TRENDS (supervisors and admins) -->
+    <div id="view-trends" style="display:none">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:.75rem">
+        <div><h2 style="font-size:1.5rem;font-weight:700">📈 Trends</h2><p style="font-size:.85rem;color:var(--text-muted)">How the numbers have moved month to month. Same people and filters as the dashboard.</p></div>
+      </div>
+      <div class="card filter-bar-card" style="margin-bottom:1.5rem">
+        <div class="card-body">
+          <div class="header-filters" style="margin-top:0;margin-bottom:.75rem">
+            <select id="trAnalyst" class="form-select"><option value="all">All Analysts</option></select>
+            <select id="trTeam" class="form-select"><option value="all">All Teams</option></select>
+            <select id="trRole" class="form-select"><option value="all">All Roles</option></select>
+            <select id="trCaseType" class="form-select" title="Narrow case stats to one Kount event type or Vector Review stream"><option value="all">All Case Types</option></select>
+          </div>
+          <div class="tr-controls">
+            <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+              <label for="trMonthsBack">Compare</label>
+              <select id="trMonthsBack" class="form-select" style="width:auto"></select>
+              <label for="trMonthsBack">with this month</label>
+            </div>
+            <div class="wow-toggle" role="group" aria-label="Chart detail">
+              <button type="button" class="platform-filter-btn active" data-trgran="month" onclick="setTrendsGran('month')">By month</button>
+              <button type="button" class="platform-filter-btn" data-trgran="week" onclick="setTrendsGran('week')">By week</button>
+            </div>
+          </div>
+          <p id="trDesc" class="period-desc-emphasis"></p>
+        </div>
+      </div>
+      <div id="trBody"><div class="loading-center"><div class="spinner"></div></div></div>
     </div>
 
     <div id="view-users" style="display:none">
@@ -767,7 +802,7 @@ var state = {
   user:null, entries:[], allRangeEntries:[], allRangeCases:[], allPriorRangeCases:[], cases:[],
   selectedAnalyst:"all", sortField:"date", sortDir:"desc",
   caseSortField:"date", caseSortDir:"desc", editEntry:null,
-  casePlatformFilter:"all", caseSourceFilter:"all", caseLogAnalystFilter:"all", caseKountTypeFilter:"all",
+  casePlatformFilter:"all", caseSourceFilter:"all", caseLogAnalystFilter:"all", caseKountTypeFilter:"all", caseVectorStreamFilter:"all",
   periodMode:"week", periodCustomStart:null, periodCustomEnd:null, periodLoading:false,
   teamData:{ assignments:[], entries:[], cases:[] }, selectedSupervisor:null, selectedRole:null, teamSortMode:"name",
   assignments:[], analystTeamMap:{}, analystRoleMap:{}, hiddenAssignmentNames:{},
@@ -803,7 +838,8 @@ function loadFilterPrefs(){
     if (p.overviewActivityFilter) state.overviewActivityFilter = p.overviewActivityFilter;
     if (p.dashboardTeamFilter) state.dashboardTeamFilter = p.dashboardTeamFilter;
     if (p.dashboardRoleFilter) state.dashboardRoleFilter = p.dashboardRoleFilter;
-    if (p.dashboardKountType === "FP" || p.dashboardKountType === "R") state.dashboardKountType = p.dashboardKountType;
+    if (isCaseTypeValue(p.dashboardKountType)) state.dashboardKountType = p.dashboardKountType;
+    if (p.caseVectorStreamFilter && (p.caseVectorStreamFilter === "all" || p.caseVectorStreamFilter === "untagged" || VECTOR_STREAMS[p.caseVectorStreamFilter])) state.caseVectorStreamFilter = p.caseVectorStreamFilter;
     if (p.selectedAnalyst) state._savedSelectedAnalyst = p.selectedAnalyst;
   } catch(e) { }
 }
@@ -817,6 +853,7 @@ function persistFilterPrefs(){
       casePlatformFilter: state.casePlatformFilter,
       caseSourceFilter: state.caseSourceFilter,
       caseKountTypeFilter: state.caseKountTypeFilter,
+      caseVectorStreamFilter: state.caseVectorStreamFilter,
       caseLogAnalystFilter: state.caseLogAnalystFilter,
       caseSearchQuery: state.caseSearchQuery,
       timeLogAnalystFilter: state.timeLogAnalystFilter,
@@ -1026,11 +1063,23 @@ function bootWithUser(user) {
     }
   });
   document.getElementById("userMgmtBtn").addEventListener("click", function(){ showView("users"); loadUsers(); });
+  // v4.4.3: Trends page (supervisors and admins)
+  if (state.user.isSupervisor) {
+    var trBtn = document.getElementById("trendsBtn");
+    trBtn.style.display = "block";
+    trBtn.addEventListener("click", function(){
+      if (currentView() === "trends") { showView("dashboard"); return; }
+      showView("trends");
+      openTrends();
+    });
+  }
   document.getElementById("refreshBtn").addEventListener("click", refreshCurrentView);
   document.getElementById("analystFilter").addEventListener("change", function(){ state.selectedAnalyst=this.value; persistFilterPrefs(); applyAnalystFilter(); applyCaseFilter(); });
   document.getElementById("teamFilterHeader").addEventListener("change", function(){ state.dashboardTeamFilter=this.value; persistFilterPrefs(); applyAnalystFilter(); applyCaseFilter(); });
   document.getElementById("roleFilterHeader").addEventListener("change", function(){ state.dashboardRoleFilter=this.value; persistFilterPrefs(); applyAnalystFilter(); applyCaseFilter(); });
   // v4.4.2: Kount type (FP / R) narrows every case stat on the Dashboard.
+  // v4.4.3: so does a Vector Review stream. Shown with full names.
+  fillCaseTypeHeaderOptions();
   document.getElementById("kountTypeFilterHeader").value = state.dashboardKountType;
   document.getElementById("kountTypeFilterHeader").addEventListener("change", function(){ state.dashboardKountType=this.value; persistFilterPrefs(); updatePeriodDesc(); applyCaseFilter(); });
   document.getElementById("monthQuickJump").addEventListener("change", function(){ setPeriodFromMonthJump(this.value); });
@@ -1041,6 +1090,7 @@ function bootWithUser(user) {
   document.getElementById("caseSearchInput").addEventListener("input", function(){ state.caseSearchQuery=this.value; persistFilterPrefs(); renderCaseLog(); });
   document.getElementById("caseSourceFilterSelect").addEventListener("change", function(){ state.caseSourceFilter=this.value; persistFilterPrefs(); renderCaseLog(); });
   document.getElementById("caseKountTypeFilterSelect").addEventListener("change", function(){ state.caseKountTypeFilter=this.value; persistFilterPrefs(); renderCaseLog(); });
+  document.getElementById("caseVectorStreamFilterSelect").addEventListener("change", function(){ state.caseVectorStreamFilter=this.value; persistFilterPrefs(); renderCaseLog(); });
   document.getElementById("caseLogAnalystFilterSelect").addEventListener("change", function(){ state.caseLogAnalystFilter=this.value; persistFilterPrefs(); renderCaseLog(); });
   document.getElementById("teamSortSelect").addEventListener("change", function(){ state.teamSortMode=this.value; renderTeamContent(state.teamData); });
   document.getElementById("signOutBtn").addEventListener("click", function(){
@@ -1262,7 +1312,12 @@ function formatDateRangeDisplay(startStr, endStr) {
 // cases drop out), so every case tile, chart and table shows just those
 // events. Time stats aren't affected: time is logged as Rules Review for
 // both kinds of event, so it can't be split.
-function kountTypeFilterLabel(){ return state.dashboardKountType === "FP" ? "Kount Fraud Platform (FP) cases only" : state.dashboardKountType === "R" ? "Kount Review (R) cases only" : ""; }
+function kountTypeFilterLabel(){
+  var t = state.dashboardKountType;
+  if (t === "FP" || t === "R") return "Kount " + KOUNT_TYPE_LABEL[t] + " cases only";
+  if (isVectorTypeValue(t)) return "Vector Review " + vectorStreamName(t.slice(2)) + " cases only";
+  return "";
+}
 function updatePeriodDesc(){
   var el = document.getElementById("periodDesc"); if (!el) return;
   var k = kountTypeFilterLabel();
@@ -1270,8 +1325,9 @@ function updatePeriodDesc(){
 }
 function applyDashboardKountType(cases){
   var t = state.dashboardKountType;
-  if (t !== "FP" && t !== "R") return cases;
-  return cases.filter(function(c){ return kountType(c) === t; });
+  if (t === "FP" || t === "R") return cases.filter(function(c){ return kountType(c) === t; });
+  if (isVectorTypeValue(t)) { var code = t.slice(2); return cases.filter(function(c){ return vectorStream(c) === code; }); }
+  return cases;
 }
 function filterCasesForCurrentScope(cases) {
   return applyDashboardKountType(_filterCasesForCurrentScope(cases));
@@ -1287,6 +1343,7 @@ function applyCaseFilter() {
   state.priorCases = filterCasesForCurrentScope(state.allPriorRangeCases||[]);
   updateCaseSourceFilterOptions();
   updateCaseKountTypeFilterOptions(); // v4.4.2
+  updateCaseVectorStreamFilterOptions(); // v4.4.3
   updateCaseLogAnalystFilterOptions();
   renderCasePlatformFilterRow(); // v4.3.9: RADAR button depends on the range
   renderCaseStats(); renderCaseChart(); renderCaseAnalystTable(); renderCaseLog();
@@ -1383,17 +1440,26 @@ function renderWow(){
   var ksT = kountTypeSplit(T.c), ksL = kountTypeSplit(L.c);
   var wowTagged = (ksT.fp + ksT.r + ksL.fp + ksL.r) > 0;
   if (wowTagged) {
-    row('&nbsp;&nbsp;Kount <span class="kt kt-fp">FP</span>', ksL.fp, ksT.fp, n, "count", null);
-    row('&nbsp;&nbsp;Kount <span class="kt kt-r">R</span>', ksL.r, ksT.r, n, "count", null);
+    row('&nbsp;&nbsp;Kount <span class="kt kt-fp">'+KOUNT_TYPE_LABEL.FP+'</span>', ksL.fp, ksT.fp, n, "count", null);
+    row('&nbsp;&nbsp;Kount <span class="kt kt-r">'+KOUNT_TYPE_LABEL.R+'</span>', ksL.r, ksT.r, n, "count", null);
   }
+  // v4.4.3: Vector Review streams, once either week has tagged cases.
+  var vsT = vectorStreamSplit(T.c), vsL = vectorStreamSplit(L.c);
+  var wowStreams = VECTOR_STREAM_ORDER.filter(function(code){ return vsT.counts[code] || vsL.counts[code]; });
+  wowStreams.forEach(function(code){
+    row('&nbsp;&nbsp;Vector <span class="kt kt-v">'+esc(vectorStreamName(code))+'</span>', vsL.counts[code]||0, vsT.counts[code]||0, n, "count", null);
+  });
   var dT = days(T.c), dL = days(L.c);
   row("Cases per day worked", dL ? Math.round(L.c.length/dL) : null, dT ? Math.round(T.c.length/dT) : null, n, "count", "up");
   group("Handle time (AHT)");
   ["Kount","Dispute Review","Vector Review"].forEach(function(p){ row(p, ahtFromCases(plat(L.c,p)).avgSec, ahtFromCases(plat(T.c,p)).avgSec, sec, "secs", "down"); });
   if (wowTagged) {
-    row('&nbsp;&nbsp;Kount <span class="kt kt-fp">FP</span>', ahtFromCases(ksL.fpCases).avgSec, ahtFromCases(ksT.fpCases).avgSec, sec, "secs", "down");
-    row('&nbsp;&nbsp;Kount <span class="kt kt-r">R</span>', ahtFromCases(ksL.rCases).avgSec, ahtFromCases(ksT.rCases).avgSec, sec, "secs", "down");
+    row('&nbsp;&nbsp;Kount <span class="kt kt-fp">'+KOUNT_TYPE_LABEL.FP+'</span>', ahtFromCases(ksL.fpCases).avgSec, ahtFromCases(ksT.fpCases).avgSec, sec, "secs", "down");
+    row('&nbsp;&nbsp;Kount <span class="kt kt-r">'+KOUNT_TYPE_LABEL.R+'</span>', ahtFromCases(ksL.rCases).avgSec, ahtFromCases(ksT.rCases).avgSec, sec, "secs", "down");
   }
+  wowStreams.forEach(function(code){
+    row('&nbsp;&nbsp;Vector <span class="kt kt-v">'+esc(vectorStreamName(code))+'</span>', ahtFromCases(vsL.byCode[code]||[]).avgSec, ahtFromCases(vsT.byCode[code]||[]).avgSec, sec, "secs", "down");
+  });
   row("Under pace target", underPct(L.c), underPct(T.c), pct, "pct", "up");
   group("Time");
   row("Utilization", uL.totalSecs ? uL.util : null, uT.totalSecs ? uT.util : null, pct, "pct", "up");
@@ -1470,7 +1536,7 @@ function updateCaseSourceFilterOptions(){
   var sources = [...new Set(state.cases.map(function(c){ return c.source; }).filter(function(s){ return s; }))].sort();
   var keep = sources.indexOf(state.caseSourceFilter) !== -1 ? state.caseSourceFilter : "all";
   state.caseSourceFilter = keep;
-  sel.innerHTML = '<option value="all">All Sources</option>' + sources.map(function(s){ return '<option value="'+esc(s)+'">'+esc(s)+'</option>'; }).join("");
+  sel.innerHTML = '<option value="all">All Sources</option>' + sources.map(function(s){ return '<option value="'+esc(s)+'">'+esc(displaySource(s))+'</option>'; }).join("");
   sel.value = keep;
 }
 
@@ -1480,13 +1546,33 @@ function updateCaseKountTypeFilterOptions(){
   var sel = document.getElementById("caseKountTypeFilterSelect");
   if (!sel) return;
   var sp = kountTypeSplit(state.cases);
-  if (state.dashboardKountType === "FP" || state.dashboardKountType === "R") { state.caseKountTypeFilter = "all"; sel.style.display = "none"; sel.value = "all"; return; }
+  if (state.dashboardKountType !== "all") { state.caseKountTypeFilter = "all"; sel.style.display = "none"; sel.value = "all"; return; }
   var show = (sp.fp + sp.r) > 0 || state.caseKountTypeFilter !== "all";
   sel.style.display = show ? "" : "none";
-  sel.options[1].textContent = "FP: Fraud Platform (" + sp.fp + ")";
-  sel.options[2].textContent = "R: Review (" + sp.r + ")";
+  sel.options[1].textContent = KOUNT_TYPE_LABEL.FP + " (" + sp.fp + ")";
+  sel.options[2].textContent = KOUNT_TYPE_LABEL.R + " (" + sp.r + ")";
   sel.options[3].textContent = "Untagged (" + sp.untagged + ")";
   sel.value = state.caseKountTypeFilter || "all";
+}
+
+// v4.4.3: Vector Review stream filter for the Case Log, shown once the
+// period has stream-tagged Vector Review cases.
+function updateCaseVectorStreamFilterOptions(){
+  var sel = document.getElementById("caseVectorStreamFilterSelect");
+  if (!sel) return;
+  if (state.dashboardKountType !== "all") { state.caseVectorStreamFilter = "all"; sel.style.display = "none"; sel.value = "all"; return; }
+  var sp = vectorStreamSplit(state.cases);
+  var show = sp.tagged > 0 || state.caseVectorStreamFilter !== "all";
+  sel.style.display = show ? "" : "none";
+  var opts = '<option value="all">All Vector Streams</option>';
+  VECTOR_STREAM_ORDER.forEach(function(code){
+    var n = sp.counts[code] || 0;
+    if (n || state.caseVectorStreamFilter === code) opts += '<option value="'+esc(code)+'">'+esc(vectorStreamName(code))+' ('+n+')</option>';
+  });
+  opts += '<option value="untagged">No stream ('+sp.untagged+')</option>';
+  sel.innerHTML = opts;
+  sel.value = state.caseVectorStreamFilter || "all";
+  if (sel.value !== state.caseVectorStreamFilter) { state.caseVectorStreamFilter = "all"; sel.value = "all"; }
 }
 
 function updateCaseLogAnalystFilterOptions(){
@@ -1557,17 +1643,24 @@ function renderCaseStats() {
   }
   // v4.4.2: FP / R split for Kount, shown once the period has tagged cases.
   var ks=kountTypeSplit(kc), kTagged=(ks.fp+ks.r)>0;
-  var kCountTxt="Kount "+kc.length+(kTagged?" (FP "+ks.fp+" · R "+ks.r+")":"");
+  var kCountTxt="Kount "+kc.length+(kTagged?" ("+KOUNT_TYPE_LABEL.FP+" "+ks.fp+" · "+KOUNT_TYPE_LABEL.R+" "+ks.r+")":"");
   var kAhtSub=ahtSub(ka,kBulk);
   if (kTagged) {
     var fa=ahtFromCases(ks.fpCases), raK=ahtFromCases(ks.rCases);
-    kAhtSub+='<br><span class="kt kt-fp">FP</span>'+fmtSeconds(fa.avgSec)+(fa.count?' ('+fa.count+')':'')+' · <span class="kt kt-r">R</span>'+fmtSeconds(raK.avgSec)+(raK.count?' ('+raK.count+')':'');
+    kAhtSub+='<br><span class="kt kt-fp">'+KOUNT_TYPE_LABEL.FP+'</span> '+fmtSeconds(fa.avgSec)+(fa.count?' ('+fa.count+')':'')+' · <span class="kt kt-r">'+KOUNT_TYPE_LABEL.R+'</span> '+fmtSeconds(raK.avgSec)+(raK.count?' ('+raK.count+')':'');
   }
+  // v4.4.3: Vector Review streams on the Vector Review AHT tile.
+  var vs=vectorStreamSplit(vc), vAhtSub=ahtSub(va,0);
+  VECTOR_STREAM_ORDER.forEach(function(code){
+    var list=vs.byCode[code]; if(!list||!list.length) return;
+    var a=ahtFromCases(list);
+    vAhtSub+='<br><span class="kt kt-v">'+esc(vectorStreamName(code))+'</span> '+list.length+' case'+(list.length===1?'':'s')+' · '+fmtSeconds(a.avgSec);
+  });
   var cards=[
     {label:"Cases ("+periodLabel()+")",value:String(inRange.length)+deltaBadge(inRange.length,prior.length,null),sub:kCountTxt+" · Dispute Review "+zc.length+(rc.length?" · RADAR "+rc.length:"")+(vc.length?" · Vector Review "+vc.length:"")+" · vs. prior period: "+prior.length},
     {label:"Kount AHT",value:fmtSeconds(ka.avgSec)+deltaBadge(ka.avgSec,pka.avgSec,true),sub:kAhtSub},
     {label:"Dispute Review AHT",value:fmtSeconds(za.avgSec)+deltaBadge(za.avgSec,pza.avgSec,true),sub:ahtSub(za,zBulk)},
-    {label:"Vector Review AHT",value:fmtSeconds(va.avgSec)+deltaBadge(va.avgSec,pva.avgSec,true),sub:ahtSub(va,0)}
+    {label:"Vector Review AHT",value:fmtSeconds(va.avgSec)+deltaBadge(va.avgSec,pva.avgSec,true),sub:vAhtSub}
   ];
   // v4.3.9: RADAR is retired. Its AHT card only appears for date ranges
   // that still have RADAR cases in them (historical review).
@@ -1835,7 +1928,10 @@ function renderCaseAnalystTable() {
   // v4.4.2: each analyst's Kount FP / R counts, when they have tagged cases.
   var ktBy={};
   state.cases.forEach(function(c){var t=kountType(c);if(!t)return;var k=c.analyst||"Unknown";if(!ktBy[k])ktBy[k]={FP:0,R:0};ktBy[k][t]++;});
-  document.getElementById("caseAnalystTable").innerHTML=rows.length===0?'<div class="empty">No cases for this period</div>':rows.map(function(r){var pb=paceBy[r.name];var pct=pb&&pb.t?'<span class="pace-pct">'+Math.round(pb.u/pb.t*100)+'% under target</span>':'';var kt=ktBy[r.name];var ktTxt=kt?'<span class="pace-pct">Kount <span class="kt kt-fp">FP</span>'+kt.FP+' · <span class="kt kt-r">R</span>'+kt.R+'</span>':'';return '<div class="analyst-row"><span class="analyst-name">'+esc(r.name)+'</span><span class="case-stack"><span class="count">'+r.count+' case'+(r.count===1?"":"s")+'</span><span class="aht">AHT: '+fmtSeconds(r.avgSec)+'</span>'+pct+ktTxt+'</span></div>';}).join("");
+  // v4.4.3: and their Vector Review streams.
+  var vsBy={};
+  state.cases.forEach(function(c){var v=vectorStream(c);if(!v)return;var k=c.analyst||"Unknown";if(!vsBy[k])vsBy[k]={};vsBy[k][v]=(vsBy[k][v]||0)+1;});
+  document.getElementById("caseAnalystTable").innerHTML=rows.length===0?'<div class="empty">No cases for this period</div>':rows.map(function(r){var pb=paceBy[r.name];var pct=pb&&pb.t?'<span class="pace-pct">'+Math.round(pb.u/pb.t*100)+'% under target</span>':'';var kt=ktBy[r.name];var ktTxt=kt?'<span class="pace-pct">Kount <span class="kt kt-fp">'+KOUNT_TYPE_LABEL.FP+'</span> '+kt.FP+' · <span class="kt kt-r">'+KOUNT_TYPE_LABEL.R+'</span> '+kt.R+'</span>':'';var vsb=vsBy[r.name];var vsTxt=vsb?'<span class="pace-pct">Vector '+VECTOR_STREAM_ORDER.filter(function(code){return vsb[code];}).map(function(code){return '<span class="kt kt-v">'+esc(vectorStreamName(code))+'</span> '+vsb[code];}).join(' · ')+'</span>':'';return '<div class="analyst-row"><span class="analyst-name">'+esc(r.name)+'</span><span class="case-stack"><span class="count">'+r.count+' case'+(r.count===1?"":"s")+'</span><span class="aht">AHT: '+fmtSeconds(r.avgSec)+'</span>'+pct+ktTxt+vsTxt+'</span></div>';}).join("");
 }
 
 function renderCasePlatformFilterRow() {
@@ -1887,11 +1983,20 @@ function getFilteredCaseLogRows(){
     var t = kountType(c);
     return state.caseKountTypeFilter === "untagged" ? !t : t === state.caseKountTypeFilter;
   });
+  // v4.4.3: Vector Review stream (or "untagged")
+  if (state.caseVectorStreamFilter && state.caseVectorStreamFilter !== "all") filtered = filtered.filter(function(c){
+    if (c.platform !== "Vector Review") return false;
+    var v = vectorStream(c);
+    return state.caseVectorStreamFilter === "untagged" ? !v : v === state.caseVectorStreamFilter;
+  });
   var q = (state.caseSearchQuery||"").trim().toLowerCase();
   // v4.4.2: the search also matches the tag, so "FP:" finds every FP case.
+  // v4.4.3: full names and Vector streams match too ("Fraud Platform", "RN_ANOMALIES").
   if (q) filtered = filtered.filter(function(c){
-    var id = String(c.case_id||""), t = kountType(c);
-    var forms = t ? [id, t + ": " + id, t + ":" + id] : [id];
+    var id = String(c.case_id||""), t = kountType(c) || vectorStream(c), full = caseTypeLabel(c);
+    var forms = [id];
+    if (t) forms.push(t + ": " + id, t + ":" + id);
+    if (full) forms.push(full + ": " + id);
     return forms.some(function(f){ return f.toLowerCase().indexOf(q) !== -1; });
   });
   if (state.caseOverTargetOnly) filtered = filtered.filter(function(c){ var p = casePace(c); return p && p.band === "red"; });
@@ -1932,16 +2037,84 @@ function caseIdHtml(platform, id) {
 // "FP:K360-composed:Save", so no backend change is needed. Cases saved
 // before the update (or on Kount classic) have no tag.
 // ============================================================
-var KOUNT_TYPE_LABEL = { FP: "Fraud Platform", R: "Review" };
+// v4.4.3: the dashboard shows full names; the extension and the Cases
+// sheet keep the short tags (FP / R). Change a name here only.
+var KOUNT_TYPE_LABEL = { FP: "Fraud Platform", R: "Rules Review" };
 function kountType(c){
   if (!c || c.platform !== "Kount") return null;
   var m = /^(FP|R):/.exec(String(c.source || ""));
   return m ? m[1] : null;
 }
-// "FP: ABC123" in the Case ID column (the ID part stays a link).
+// ============================================================
+// v4.4.3: VECTOR REVIEW STREAMS
+// The extension records a Vector Review ticket's stream as a short label
+// at the start of its Source ("RN_Anom:Zendesk:Vector:Solved"). The
+// dashboard shows the full stream name. Left: what the extension records.
+// Right: what the dashboard shows. Order = display order.
+// ============================================================
+var VECTOR_STREAMS = {
+  RN_CF:    "RN_CF",
+  RN_RC:    "RN_RC",
+  RN_DUPES: "RN_DUPES",
+  RN_ERF:   "RN_ERF",
+  RN_Anom:  "RN_ANOMALIES",
+  RN_TE:    "RN_TOP_EARNERS",
+  CF_RA:    "CF_RING_AUDIT",
+  O_R:      "Offer_Review"
+};
+var VECTOR_STREAM_ORDER = Object.keys(VECTOR_STREAMS);
+function vectorStream(c){
+  if (!c || c.platform !== "Vector Review") return null;
+  var m = /^([A-Za-z0-9_]+):Zendesk:Vector:/.exec(String(c.source || ""));
+  return m ? m[1] : null;
+}
+function vectorStreamName(code){ return VECTOR_STREAMS[code] || code; }
+// Full type name for a case (Kount type or Vector stream), or "".
+function caseTypeLabel(c){
+  var k = kountType(c); if (k) return KOUNT_TYPE_LABEL[k];
+  var v = vectorStream(c); return v ? vectorStreamName(v) : "";
+}
+// A Source with its short tag spelled out, for display and exports.
+function displaySource(src){
+  var s = String(src || "");
+  var k = /^(FP|R):/.exec(s);
+  if (k) return KOUNT_TYPE_LABEL[k[1]] + s.slice(k[1].length);
+  var v = /^([A-Za-z0-9_]+)(:Zendesk:Vector:.*)$/.exec(s);
+  if (v) return vectorStreamName(v[1]) + v[2];
+  return s;
+}
+// { counts, byCode, tagged, untagged } for a list's Vector Review cases.
+function vectorStreamSplit(cases){
+  var out = { counts:{}, byCode:{}, tagged:0, untagged:0 };
+  (cases||[]).forEach(function(c){
+    if (c.platform !== "Vector Review") return;
+    var v = vectorStream(c);
+    if (!v) { out.untagged++; return; }
+    out.tagged++;
+    out.counts[v] = (out.counts[v]||0) + 1;
+    (out.byCode[v] = out.byCode[v] || []).push(c);
+  });
+  return out;
+}
+// Dashboard-wide Case Type filter values: "all", "FP", "R", "V:<code>".
+function isVectorTypeValue(v){ return typeof v === "string" && v.indexOf("V:") === 0 && !!VECTOR_STREAMS[v.slice(2)]; }
+function isCaseTypeValue(v){ return v === "FP" || v === "R" || isVectorTypeValue(v); }
+function caseTypeOptionsHtml(){
+  return '<option value="all">All Case Types</option>'
+    + '<optgroup label="Kount"><option value="FP">'+esc(KOUNT_TYPE_LABEL.FP)+'</option><option value="R">'+esc(KOUNT_TYPE_LABEL.R)+'</option></optgroup>'
+    + '<optgroup label="Vector Review">' + VECTOR_STREAM_ORDER.map(function(code){ return '<option value="V:'+esc(code)+'">'+esc(vectorStreamName(code))+'</option>'; }).join("") + '</optgroup>';
+}
+function fillCaseTypeHeaderOptions(){
+  var sel = document.getElementById("kountTypeFilterHeader"); if (!sel) return;
+  sel.innerHTML = caseTypeOptionsHtml();
+}
+
+// "Fraud Platform: ABC123" / "RN_ANOMALIES: 12345" in the Case ID column
+// (the ID part stays a link).
 function caseIdCellHtml(c){
-  var t = kountType(c);
-  var tag = t ? '<span class="kt kt-'+t.toLowerCase()+'" data-tooltip="'+KOUNT_TYPE_LABEL[t]+'">'+t+':</span>' : '';
+  var t = kountType(c), v = vectorStream(c);
+  var tag = t ? '<span class="kt kt-'+t.toLowerCase()+'">'+esc(KOUNT_TYPE_LABEL[t])+':</span> '
+          : v ? '<span class="kt kt-v">'+esc(vectorStreamName(v))+':</span> ' : '';
   return tag + caseIdHtml(c.platform, c.case_id);
 }
 // { fp, r, untagged, fpCases, rCases } for a list's Kount cases.
@@ -1970,15 +2143,15 @@ function renderCaseLog() {
       var title = flag.dir==="high" ? (flag.times+"x the platform average — much slower than usual") : (flag.times+"x the platform average — much faster than usual");
       flagBadge = ' <span data-tooltip="'+esc(title)+'" style="display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:'+color+';margin-left:.4rem;vertical-align:middle"></span>';
     }
-    return '<tr><td>'+esc(c.date)+'</td><td>'+esc(c.analyst)+'</td><td><span class="badge '+pc+'">'+esc(c.platform)+'</span></td><td style="font-family:monospace;font-size:.8rem">'+caseIdCellHtml(c)+'</td><td style="color:var(--text-muted);font-size:.78rem">'+esc(c.source||"–")+'</td><td style="text-align:right;font-weight:600">'+renderHandleTimeCell(c)+flagBadge+'</td></tr>';
+    return '<tr><td>'+esc(c.date)+'</td><td>'+esc(c.analyst)+'</td><td><span class="badge '+pc+'">'+esc(c.platform)+'</span></td><td style="font-family:monospace;font-size:.8rem">'+caseIdCellHtml(c)+'</td><td style="color:var(--text-muted);font-size:.78rem">'+esc(displaySource(c.source)||"–")+'</td><td style="text-align:right;font-weight:600">'+renderHandleTimeCell(c)+flagBadge+'</td></tr>';
   }).join("");
 }
 
 function exportCaseLogCSV(){
   var filtered = getFilteredCaseLogRows();
   if (!filtered.length) { toast("error","No cases to export"); return; }
-  var headers=["Date","Analyst","Platform","Kount Type","Case ID","Link","Source","Handle Time (seconds)","Handle Time"];
-  var rows=filtered.map(function(c){return [c.date,c.analyst,c.platform,kountType(c)||"",c.case_id,caseUrl(c.platform,c.case_id),c.source||"",c.handle_seconds!=null?c.handle_seconds:"",fmtHandleTime(c)];});
+  var headers=["Date","Analyst","Platform","Kount Type","Vector Stream","Case ID","Link","Source","Handle Time (seconds)","Handle Time"];
+  var rows=filtered.map(function(c){var kt=kountType(c),vs=vectorStream(c);return [c.date,c.analyst,c.platform,kt?KOUNT_TYPE_LABEL[kt]:"",vs?vectorStreamName(vs):"",c.case_id,caseUrl(c.platform,c.case_id),displaySource(c.source),c.handle_seconds!=null?c.handle_seconds:"",fmtHandleTime(c)];});
   var csv=[headers,...rows].map(function(r){return r.map(function(v){v=String(v||"");return v.includes(",")||v.includes('"')?'"'+v.replace(/"/g,'""')+'"':v;}).join(",");}).join("\n");
   var b = getPeriodBounds();
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="case_log_"+b.start+"_to_"+b.end+".csv";a.click();
@@ -2926,7 +3099,7 @@ function renderQuickViewTable() {
     head = '<tr><th>Date</th><th>Analyst</th><th>Platform</th><th>Case ID</th><th>Source</th><th style="text-align:right">Handle Time</th></tr>';
     body = cases.length===0 ? '<tr><td colspan="6" class="empty">No cases match filters</td></tr>' : cases.map(function(c){
       var pc = c.platform==='Kount'?'badge-kount':c.platform==='Dispute Review'?'badge-zendesk':c.platform==='RADAR'?'badge-radar':c.platform==='Vector Review'?'badge-vector':'';
-      return '<tr><td>'+esc(c.date)+'</td><td><span class="badge">'+esc(c.analyst)+'</span></td><td><span class="badge '+pc+'">'+esc(c.platform)+'</span></td><td style="font-family:monospace;font-size:.8rem">'+caseIdCellHtml(c)+'</td><td style="color:var(--text-muted);font-size:.78rem">'+esc(c.source||"–")+'</td><td style="text-align:right;font-weight:600">'+renderHandleTimeCell(c)+'</td></tr>';
+      return '<tr><td>'+esc(c.date)+'</td><td><span class="badge">'+esc(c.analyst)+'</span></td><td><span class="badge '+pc+'">'+esc(c.platform)+'</span></td><td style="font-family:monospace;font-size:.8rem">'+caseIdCellHtml(c)+'</td><td style="color:var(--text-muted);font-size:.78rem">'+esc(displaySource(c.source)||"–")+'</td><td style="text-align:right;font-weight:600">'+renderHandleTimeCell(c)+'</td></tr>';
     }).join("");
     document.getElementById("quickViewMeta").textContent=(state.quickViewAnalyst?state.quickViewAnalyst+" · ":"")+cases.length+" case"+(cases.length===1?"":"s");
   } else {
@@ -2992,8 +3165,8 @@ function getFilteredExportCases(){
 function exportCasesCSV(){
   var cases=getFilteredExportCases();if(!cases.length){toast("error","No cases to export");return;}
   cases=cases.slice().sort(function(a,b){return String(a.date).localeCompare(String(b.date))||String(a.solved_at||"").localeCompare(String(b.solved_at||""));});
-  var headers=["Date","Analyst","Platform","Kount Type","Case ID","Link","Handle (seconds)","Handle Time","Timing Method","Solved At","Source"];
-  var rows=cases.map(function(c){var hs=(typeof c.handle_seconds==="number"&&c.handle_seconds>0)?c.handle_seconds:"";return[c.date,c.analyst,c.platform,kountType(c)||"",c.case_id,caseUrl(c.platform,c.case_id),hs,hs===""?"":fmtSeconds(hs),c.timing_method||"",c.solved_at||"",c.source||""];});
+  var headers=["Date","Analyst","Platform","Kount Type","Vector Stream","Case ID","Link","Handle (seconds)","Handle Time","Timing Method","Solved At","Source"];
+  var rows=cases.map(function(c){var hs=(typeof c.handle_seconds==="number"&&c.handle_seconds>0)?c.handle_seconds:"";var kt=kountType(c),vs=vectorStream(c);return[c.date,c.analyst,c.platform,kt?KOUNT_TYPE_LABEL[kt]:"",vs?vectorStreamName(vs):"",c.case_id,caseUrl(c.platform,c.case_id),hs,hs===""?"":fmtSeconds(hs),c.timing_method||"",c.solved_at||"",displaySource(c.source)];});
   var csv=[headers].concat(rows).map(function(r){return r.map(function(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(",");}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="cases_"+document.getElementById("teamStartDate").value+"_to_"+document.getElementById("teamEndDate").value+".csv";a.click();
   toast("success","Exported "+cases.length+" cases");
@@ -3115,17 +3288,409 @@ function removeDigestRecipientUI(email){
     .catch(function(err){ toast("error","Failed: "+err); });
 }
 
+// ============================================================
+// v4.4.3: TRENDS PAGE (supervisors and admins)
+// "X months ago vs now": the full month X months back against this month
+// so far, plus charts for every month (or week) in between. Data comes
+// from getTrendsData as one row per analyst per day:
+//   [date, analyst, loggedSec, onClockSec, queueSec, untrackedSec, otSec,
+//    {taskIndex: sec}, {"Platform|Type": [cases, timed, ahtSecSum, underTarget]}]
+// Filters follow the dashboard: admins/supervisors and hidden roles are
+// left out of "All Analysts", team and role come from team_assignments,
+// and the Case Type filter narrows case stats only (time can't be split
+// by case type).
+// ============================================================
+var TRENDS_PREFS_KEY = "fps_trends_prefs";
+var TR_PLATFORMS = ["Kount","Dispute Review","Vector Review","RADAR"];
+var TR_STREAM_COLORS = ["hsl(275,60%,55%)","hsl(300,50%,55%)","hsl(250,55%,62%)","hsl(320,55%,55%)","hsl(230,50%,60%)","hsl(285,40%,45%)","hsl(200,55%,50%)","hsl(340,45%,60%)"];
+var TR_TASK_COLORS = ["hsl(220,70%,55%)","hsl(160,50%,40%)","hsl(275,55%,55%)","hsl(35,85%,50%)","hsl(0,60%,55%)","hsl(190,60%,45%)","hsl(320,50%,55%)","hsl(90,40%,45%)","hsl(0,0%,60%)"];
+state.tr = { data:null, loading:false, monthsBack:6, gran:"month", analyst:"all", team:"all", role:"all", caseType:"all", charts:{} };
+
+function loadTrendsPrefs(){
+  try {
+    var p = JSON.parse(localStorage.getItem(TRENDS_PREFS_KEY) || "{}");
+    if (p.monthsBack >= 1 && p.monthsBack <= 12) state.tr.monthsBack = p.monthsBack;
+    if (p.gran === "week" || p.gran === "month") state.tr.gran = p.gran;
+    ["analyst","team","role"].forEach(function(k){ if (typeof p[k] === "string") state.tr[k] = p[k]; });
+    if (p.caseType === "all" || isCaseTypeValue(p.caseType)) state.tr.caseType = p.caseType;
+  } catch(e) {}
+}
+function saveTrendsPrefs(){
+  try { localStorage.setItem(TRENDS_PREFS_KEY, JSON.stringify({ monthsBack:state.tr.monthsBack, gran:state.tr.gran, analyst:state.tr.analyst, team:state.tr.team, role:state.tr.role, caseType:state.tr.caseType })); } catch(e) {}
+}
+
+var _trendsWired = false;
+function openTrends(){
+  if (!_trendsWired) {
+    _trendsWired = true;
+    loadTrendsPrefs();
+    var mb = document.getElementById("trMonthsBack"), opts = "";
+    for (var i = 1; i <= 12; i++) opts += '<option value="'+i+'">'+i+' month'+(i===1?'':'s')+' ago</option>';
+    mb.innerHTML = opts; mb.value = String(state.tr.monthsBack);
+    mb.addEventListener("change", function(){ state.tr.monthsBack = parseInt(this.value,10) || 6; saveTrendsPrefs(); loadTrends(false); });
+    document.getElementById("trCaseType").innerHTML = caseTypeOptionsHtml();
+    document.getElementById("trCaseType").value = state.tr.caseType;
+    [["trAnalyst","analyst"],["trTeam","team"],["trRole","role"],["trCaseType","caseType"]].forEach(function(p){
+      document.getElementById(p[0]).addEventListener("change", function(){ state.tr[p[1]] = this.value; saveTrendsPrefs(); renderTrends(); });
+    });
+    setTrendsGran(state.tr.gran, true);
+  }
+  loadTrends(false);
+}
+
+function setTrendsGran(g, quiet){
+  state.tr.gran = g === "week" ? "week" : "month";
+  document.querySelectorAll('[data-trgran]').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-trgran') === state.tr.gran); });
+  saveTrendsPrefs();
+  if (!quiet) renderTrends();
+}
+
+// Re-fetch only when needed: a smaller "months ago" is already covered by
+// what's loaded. force=true (🔄 Refresh) always asks the server again.
+function loadTrends(force){
+  var have = state.tr.data;
+  if (!force && have && have.monthsBack >= state.tr.monthsBack) { renderTrends(); return; }
+  if (state.tr.loading) return;
+  state.tr.loading = true;
+  var body = document.getElementById("trBody");
+  if (body && !have) body.innerHTML = '<div class="loading-center"><div class="spinner"></div></div>';
+  document.getElementById("trDesc").textContent = "Loading " + state.tr.monthsBack + " month" + (state.tr.monthsBack===1?"":"s") + " of history… this can take a minute the first time.";
+  var t0 = Date.now();
+  apiGet("getTrendsData", { monthsBack: Math.max(state.tr.monthsBack, have && !force ? have.monthsBack : 0) }).then(function(d){
+    console.log("[Trends] getTrendsData took " + ((Date.now()-t0)/1000).toFixed(1) + "s", d && d.error ? "ERROR: " + d.error : ((d && d.rows || []).length + " rows"));
+    if (!d || d.error) throw new Error((d && d.error) || "No data");
+    state.tr.data = d;
+  }).catch(function(err){
+    toast("error", "Couldn't load trends: " + (err && err.message ? err.message : err));
+    if (body && !state.tr.data) body.innerHTML = '<div class="card"><div class="empty">Couldn\'t load trends. Try 🔄 again.</div></div>';
+  }).then(function(){
+    state.tr.loading = false;
+    if (state.tr.data) renderTrends();
+  });
+}
+
+// ---------- filtering and grouping ----------
+function trFillPeopleFilters(rows){
+  var aSel = document.getElementById("trAnalyst"), tSel = document.getElementById("trTeam"), rSel = document.getElementById("trRole");
+  var names = [...new Set(rows.map(function(r){ return r[1]; }))].sort();
+  if (state.tr.analyst !== "all" && names.indexOf(state.tr.analyst) === -1) names.push(state.tr.analyst);
+  aSel.innerHTML = '<option value="all">All Analysts</option>' + names.map(function(n){ return '<option value="'+esc(n)+'">'+esc(n)+'</option>'; }).join("");
+  aSel.value = state.tr.analyst;
+  var visible = (state.assignments || []).filter(function(a){ return !isHiddenAssignment(a); });
+  var teams = [...new Set(visible.map(function(a){ return a.team_name || a.supervisor_email; }))].sort();
+  var roles = [...new Set(visible.map(getEffectiveRole))].sort();
+  if (teams.indexOf(state.tr.team) === -1) state.tr.team = "all";
+  if (roles.indexOf(state.tr.role) === -1) state.tr.role = "all";
+  tSel.innerHTML = '<option value="all">All Teams</option>' + teams.map(function(t){ return '<option value="'+esc(t)+'">'+esc(t)+'</option>'; }).join("");
+  rSel.innerHTML = '<option value="all">All Roles</option>' + roles.map(function(r){ return '<option value="'+esc(r)+'">'+esc(r)+'</option>'; }).join("");
+  tSel.value = state.tr.team; rSel.value = state.tr.role;
+}
+function trFilteredRows(){
+  var d = state.tr.data; if (!d) return [];
+  var a = state.tr.analyst, t = state.tr.team, r = state.tr.role;
+  return d.rows.filter(function(row){
+    var name = row[1], k = normName(name);
+    if (a !== "all") return name === a;
+    if (state.privilegedNames[k] || state.hiddenAssignmentNames[k]) return false;
+    if (t !== "all" && state.analystTeamMap[k] !== t) return false;
+    if (r !== "all" && state.analystRoleMap[k] !== r) return false;
+    return true;
+  });
+}
+function trCaseKeyPasses(key){
+  var ct = state.tr.caseType; if (ct === "all") return true;
+  var i = key.indexOf("|"), plat = key.slice(0, i), type = key.slice(i + 1);
+  if (ct === "FP" || ct === "R") return plat === "Kount" && type === ct;
+  if (isVectorTypeValue(ct)) return plat === "Vector Review" && type === ct.slice(2);
+  return true;
+}
+function trMonthKey(ymd){ return String(ymd).slice(0, 7); }
+function trWeekKey(ymd){ return formatDate(getWeekStart(new Date(ymd + "T00:00:00"))); }
+function trNewBucket(){ return { names:{}, days:0, logged:0, onClock:0, queue:0, untracked:0, ot:0, tasks:{}, cases:0, timed:0, sum:0, under:0, plat:{}, type:{} }; }
+function trAdd(b, row){
+  b.names[row[1]] = 1;
+  var caseN = 0;
+  Object.keys(row[8]).forEach(function(key){
+    if (!trCaseKeyPasses(key)) return;
+    var v = row[8][key], plat = key.slice(0, key.indexOf("|")), type = key.slice(key.indexOf("|") + 1);
+    caseN += v[0];
+    b.cases += v[0]; b.timed += v[1]; b.sum += v[2]; b.under += v[3];
+    var p = b.plat[plat] || (b.plat[plat] = [0,0,0,0]); p[0]+=v[0]; p[1]+=v[1]; p[2]+=v[2]; p[3]+=v[3];
+    if (type) { var tk = plat + "|" + type, t = b.type[tk] || (b.type[tk] = [0,0,0,0]); t[0]+=v[0]; t[1]+=v[1]; t[2]+=v[2]; t[3]+=v[3]; }
+  });
+  if (row[3] > 0 || caseN > 0) b.days++;
+  b.logged += row[2]; b.onClock += row[3]; b.queue += row[4]; b.untracked += row[5]; b.ot += row[6];
+  Object.keys(row[7]).forEach(function(ti){ b.tasks[ti] = (b.tasks[ti] || 0) + row[7][ti]; });
+}
+// Bucket keys from the data's start through today, oldest first.
+function trBucketKeys(gran){
+  var d = state.tr.data, keys = [], cur = new Date(d.start + "T00:00:00"), end = new Date(d.end + "T00:00:00");
+  if (gran === "month") {
+    cur = new Date(cur.getFullYear(), cur.getMonth(), 1);
+    while (cur <= end) { keys.push(formatDate(cur).slice(0, 7)); cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1); }
+  } else {
+    cur = getWeekStart(cur);
+    while (cur <= end) { keys.push(formatDate(cur)); cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 7); }
+  }
+  return keys;
+}
+function trGroup(rows, gran){
+  var fn = gran === "month" ? trMonthKey : trWeekKey, out = {};
+  trBucketKeys(gran).forEach(function(k){ out[k] = trNewBucket(); });
+  rows.forEach(function(r){ var k = fn(r[0]); if (out[k]) trAdd(out[k], r); });
+  return out;
+}
+function trLabel(key, gran){
+  if (gran === "month") { var p = key.split("-"); return new Date(+p[0], +p[1]-1, 1).toLocaleDateString("en-US", { month:"short", year:"2-digit" }); }
+  return new Date(key + "T00:00:00").toLocaleDateString("en-US", { month:"short", day:"numeric" });
+}
+// Derived numbers for one bucket (null = nothing to show).
+function trStats(b){
+  var n = Object.keys(b.names).length;
+  var aht = function(v){ return v && v[1] ? v[2] / v[1] : null; };
+  var under = function(v){ return v && v[1] ? v[3] / v[1] * 100 : null; };
+  var clock = b.onClock + b.untracked;
+  return {
+    people: n, days: b.days, cases: b.cases,
+    casesPerDay: b.days ? b.cases / b.days : null,
+    aht: b.timed ? b.sum / b.timed : null,
+    underPct: b.timed ? b.under / b.timed * 100 : null,
+    util: clock ? b.queue / clock * 100 : null,
+    queuePerDay: b.days ? b.queue / b.days : null,
+    untrackedPerDay: b.days ? b.untracked / b.days : null,
+    logged: b.logged, ot: b.ot, otPerPerson: n ? b.ot / n : null,
+    platCount: function(p){ return b.plat[p] ? b.plat[p][0] : 0; },
+    platAht: function(p){ return aht(b.plat[p]); },
+    platUnder: function(p){ return under(b.plat[p]); },
+    typeCount: function(k){ return b.type[k] ? b.type[k][0] : 0; },
+    typeAht: function(k){ return aht(b.type[k]); }
+  };
+}
+
+// ---------- rendering ----------
+function renderTrends(){
+  var d = state.tr.data, body = document.getElementById("trBody");
+  if (!d || !body) return;
+
+  trFillPeopleFilters(d.rows.filter(function(r){ var k = normName(r[1]); return !state.privilegedNames[k] && !state.hiddenAssignmentNames[k]; }));
+  var rows = trFilteredRows();
+  var gran = state.tr.gran;
+  var months = trGroup(rows, "month"), mKeys = Object.keys(months);
+  var nowKey = formatDate(new Date()).slice(0, 7);
+  var thenKey = mKeys[Math.max(0, mKeys.length - 1 - state.tr.monthsBack)];
+  var visibleMonths = mKeys.slice(mKeys.indexOf(thenKey));
+  var today = new Date(), daysSoFar = today.getDate();
+  var ctLabel = state.tr.caseType === "all" ? "" : " · case stats: " + (isVectorTypeValue(state.tr.caseType) ? "Vector Review " + vectorStreamName(state.tr.caseType.slice(2)) : "Kount " + KOUNT_TYPE_LABEL[state.tr.caseType]) + " only";
+  document.getElementById("trDesc").textContent = trLabelLong(thenKey) + " vs " + trLabelLong(nowKey) + " (so far, " + daysSoFar + " day" + (daysSoFar===1?"":"s") + ")" + ctLabel;
+
+  var T = trStats(months[thenKey] || trNewBucket()), N = trStats(months[nowKey] || trNewBucket());
+  var html = '';
+  html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>' + esc(trLabelLong(thenKey)) + ' vs ' + esc(trLabelLong(nowKey)) + '</h2>'
+    + '<p class="pace-card-sub">This month is still in progress, so totals (cases, hours, overtime) don\'t get a change arrow. Rates and averages do, since they compare fairly.'+(daysSoFar < 7 ? ' Early in the month, rates swing a lot on a few days of data.' : '')+'</p></div>'
+    + '<div class="card-body"><div class="table-wrap"><table class="wow-table"><thead><tr><th>Metric</th><th class="n">' + esc(trLabelLong(thenKey)) + '</th><th class="n">' + esc(trLabelLong(nowKey)) + ' (so far)</th><th class="n">Change</th></tr></thead><tbody>'
+    + trCompareRows(T, N, months[thenKey], months[nowKey]) + '</tbody></table></div></div></div>';
+
+  var charts = [
+    ["trcCases","Cases by platform","cases per " + gran],
+    ["trcAht","Average handle time","minutes per case, by platform"],
+    ["trcUtil","Utilization","queue work ÷ time on the clock · goal 75%"],
+    ["trcProd","Cases per analyst per day","with the number of people working"],
+    ["trcPace","Under pace target","% of timed cases at or under target"],
+    ["trcTime","Time per analyst per day","queue work, other work and untracked"],
+    ["trcKount","Kount: " + KOUNT_TYPE_LABEL.FP + " vs " + KOUNT_TYPE_LABEL.R,"Kount cases by event type"],
+    ["trcVector","Vector Review streams","Vector Review cases by stream"],
+    ["trcTasks","Time by task","hours on the top tasks"],
+    ["trcOt","Overtime","hours of overtime (days over 45 minutes)"],
+    ["trc12","Last 12 weeks","weekly cases and average handle time (all case types)"]
+  ];
+  html += '<div class="tr-grid">' + charts.map(function(c){
+    return '<div class="card" id="' + c[0] + 'Card"><div class="card-header"><h2>' + esc(c[1]) + '</h2><p class="pace-card-sub">' + esc(c[2]) + '</p></div><div class="card-body"><div class="tr-chart"><canvas id="' + c[0] + '"></canvas></div></div></div>';
+  }).join("") + '</div>';
+
+  html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>By person</h2><p class="pace-card-sub">' + esc(trLabelLong(thenKey)) + ' → ' + esc(trLabelLong(nowKey)) + ' so far. Case columns follow the Case Type filter.</p></div>'
+    + '<div class="card-body"><div class="table-wrap table-wrap-scroll"><table><thead><tr><th>Name</th><th class="n" style="text-align:right">Cases per day</th><th style="text-align:right">AHT</th><th style="text-align:right">Under target</th><th style="text-align:right">Utilization</th><th style="text-align:right">Untracked per day</th></tr></thead><tbody>'
+    + trPersonRows(rows, thenKey, nowKey) + '</tbody></table></div></div></div>';
+
+  Object.keys(state.tr.charts).forEach(function(k){ try { state.tr.charts[k].destroy(); } catch(e){} });
+  state.tr.charts = {};
+  body.innerHTML = html;
+
+  var buckets = gran === "month" ? (function(){ var o = {}; visibleMonths.forEach(function(k){ o[k] = months[k]; }); return o; })()
+                                 : trGroupFrom(rows, "week", thenKey + "-01");
+  trDrawCharts(buckets, gran, rows);
+}
+function trLabelLong(monthKey){ var p = String(monthKey).split("-"); return new Date(+p[0], +p[1]-1, 1).toLocaleDateString("en-US", { month:"long", year:"numeric" }); }
+function trGroupFrom(rows, gran, fromYmd){
+  var all = trGroup(rows, gran), out = {};
+  Object.keys(all).forEach(function(k){ if (gran !== "week" || formatDate(new Date(new Date(k + "T00:00:00").getTime() + 6*86400000)) >= fromYmd) out[k] = all[k]; });
+  return out;
+}
+
+function trCompareRows(T, N){
+  var out = [];
+  var n1 = function(v){ return v == null ? "–" : (Math.round(v * 10) / 10).toString(); };
+  var n0 = function(v){ return v == null ? "–" : String(Math.round(v)); };
+  var sec = function(v){ return v == null ? "—" : fmtSeconds(Math.round(v)); };
+  var pct = function(v){ return v == null ? "–" : Math.round(v) + "%"; };
+  var dur = function(v){ return v == null || v < 60 ? "–" : fmtDurationShort(Math.round(v)); };
+  var r = function(v){ return v == null ? null : Math.round(v); };
+  function group(t){ out.push('<tr class="wow-group"><td colspan="4">' + t + '</td></tr>'); }
+  function row(label, a, b, fmt, kind, better){ out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n">' + wowChange(b, a, kind, better) + '</td></tr>'); }
+  // Totals for a month still in progress would always look like a drop, so no arrow.
+  function total(label, a, b, fmt){ out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n"><span class="wow-flat">month in progress</span></td></tr>'); }
+  group("Cases");
+  total("Cases", T.cases, N.cases, n0);
+  row("Cases per analyst per day", T.casesPerDay, N.casesPerDay, n1, "count", "up");
+  total("People working", T.people, N.people, n0);
+  TR_PLATFORMS.forEach(function(p){ if (T.platCount(p) || N.platCount(p)) total("&nbsp;&nbsp;" + esc(p), T.platCount(p), N.platCount(p), n0); });
+  trTypeKeys(T, N).forEach(function(k){ total("&nbsp;&nbsp;" + trTypeLabelHtml(k), T.typeCount(k), N.typeCount(k), n0); });
+  group("Handle time (AHT)");
+  row("All cases", r(T.aht), r(N.aht), sec, "secs", "down");
+  TR_PLATFORMS.forEach(function(p){ if (T.platCount(p) || N.platCount(p)) row("&nbsp;&nbsp;" + esc(p), r(T.platAht(p)), r(N.platAht(p)), sec, "secs", "down"); });
+  trTypeKeys(T, N).forEach(function(k){ row("&nbsp;&nbsp;" + trTypeLabelHtml(k), r(T.typeAht(k)), r(N.typeAht(k)), sec, "secs", "down"); });
+  group("Pace");
+  row("Under pace target", r(T.underPct), r(N.underPct), pct, "pct", "up");
+  TR_PLATFORMS.forEach(function(p){ if (T.platCount(p) || N.platCount(p)) row("&nbsp;&nbsp;" + esc(p), r(T.platUnder(p)), r(N.platUnder(p)), pct, "pct", "up"); });
+  group("Time");
+  row("Utilization", r(T.util), r(N.util), pct, "pct", "up");
+  row("Queue time per analyst per day", r(T.queuePerDay), r(N.queuePerDay), dur, "count", "up");
+  row("Untracked time per analyst per day", r(T.untrackedPerDay), r(N.untrackedPerDay), dur, "count", "down");
+  total("Logged time", T.logged, N.logged, dur);
+  total("Overtime", T.ot, N.ot, dur);
+  row("Overtime per person", r(T.otPerPerson), r(N.otPerPerson), dur, "count", null);
+  return out.join("");
+}
+// Kount types and Vector streams that appear in either month, in display order.
+function trTypeKeys(T, N){
+  var keys = ["Kount|FP","Kount|R"].concat(VECTOR_STREAM_ORDER.map(function(c){ return "Vector Review|" + c; }));
+  return keys.filter(function(k){ return T.typeCount(k) || N.typeCount(k); });
+}
+function trTypeLabelHtml(k){
+  var i = k.indexOf("|"), plat = k.slice(0, i), type = k.slice(i + 1);
+  if (plat === "Kount") return 'Kount <span class="kt kt-' + type.toLowerCase() + '">' + esc(KOUNT_TYPE_LABEL[type] || type) + '</span>';
+  return 'Vector <span class="kt kt-v">' + esc(vectorStreamName(type)) + '</span>';
+}
+function trTypeLabel(k){
+  var i = k.indexOf("|"), plat = k.slice(0, i), type = k.slice(i + 1);
+  return plat === "Kount" ? (KOUNT_TYPE_LABEL[type] || type) : vectorStreamName(type);
+}
+
+function trPersonRows(rows, thenKey, nowKey){
+  var people = {};
+  rows.forEach(function(r){
+    var mk = trMonthKey(r[0]); if (mk !== thenKey && mk !== nowKey) return;
+    var p = people[r[1]] || (people[r[1]] = { then: trNewBucket(), now: trNewBucket() });
+    trAdd(mk === thenKey ? p.then : p.now, r);
+  });
+  var names = Object.keys(people).sort();
+  if (!names.length) return '<tr><td colspan="6" class="empty">No activity in these two months</td></tr>';
+  var pair = function(a, b, fmt){ return '<span style="white-space:nowrap">' + fmt(a) + '<span class="tr-arrow">→</span>' + fmt(b) + '</span>'; };
+  var n1 = function(v){ return v == null ? "–" : (Math.round(v * 10) / 10).toString(); };
+  var sec = function(v){ return v == null ? "—" : fmtSeconds(Math.round(v)); };
+  var pct = function(v){ return v == null ? "–" : Math.round(v) + "%"; };
+  var dur = function(v){ return v == null ? "–" : (v < 60 ? "0m" : fmtDurationShort(Math.round(v))); };
+  return names.map(function(n){
+    var T = trStats(people[n].then), N = trStats(people[n].now);
+    return '<tr><td><span class="badge">' + esc(n) + '</span></td>'
+      + '<td style="text-align:right">' + pair(T.casesPerDay, N.casesPerDay, n1) + '</td>'
+      + '<td style="text-align:right">' + pair(T.aht, N.aht, sec) + '</td>'
+      + '<td style="text-align:right">' + pair(T.underPct, N.underPct, pct) + '</td>'
+      + '<td style="text-align:right">' + pair(T.util, N.util, pct) + '</td>'
+      + '<td style="text-align:right">' + pair(T.untrackedPerDay, N.untrackedPerDay, dur) + '</td></tr>';
+  }).join("");
+}
+
+function trChart(id, config){
+  var canvas = document.getElementById(id); if (!canvas || typeof Chart === "undefined") return;
+  var tc = state.isDark ? "#ccc" : "#555";
+  config.options = config.options || {};
+  config.options.responsive = true; config.options.maintainAspectRatio = false;
+  config.options.interaction = config.options.interaction || { mode:"index", intersect:false };
+  config.options.plugins = Object.assign({ legend: { position:"bottom", labels:{ color:tc, boxWidth:10 } } }, config.options.plugins || {});
+  var sc = config.options.scales || {};
+  Object.keys(sc).forEach(function(k){ sc[k].ticks = Object.assign({ color:tc }, sc[k].ticks || {}); if (sc[k].title) sc[k].title.color = tc; });
+  state.tr.charts[id] = new Chart(canvas, config);
+}
+function trHideCard(id){ var c = document.getElementById(id + "Card"); if (c) c.style.display = "none"; }
+
+function trDrawCharts(buckets, gran, rows){
+  var keys = Object.keys(buckets), labels = keys.map(function(k){ return trLabel(k, gran); });
+  var S = keys.map(function(k){ return trStats(buckets[k]); });
+  var round1 = function(v){ return v == null ? null : Math.round(v * 10) / 10; };
+  var hrs = function(v){ return v == null ? null : Math.round(v / 360) / 10; };
+  var plats = TR_PLATFORMS.filter(function(p){ return S.some(function(s){ return s.platCount(p); }); });
+
+  trChart("trcCases", { type:"bar", data:{ labels:labels, datasets: plats.map(function(p){ return { label:p, data:S.map(function(s){ return s.platCount(p); }), backgroundColor:PLATFORM_COLORS[p], borderRadius:3 }; }) },
+    options:{ scales:{ x:{ stacked:true, grid:{ display:false } }, y:{ stacked:true, beginAtZero:true, ticks:{ precision:0 } } } } });
+
+  trChart("trcAht", { type:"line", data:{ labels:labels, datasets: plats.map(function(p){ return { label:p, data:S.map(function(s){ var a = s.platAht(p); return a == null ? null : round1(a / 60); }), borderColor:PLATFORM_COLORS[p], backgroundColor:PLATFORM_COLORS[p], tension:.3, spanGaps:true }; }) },
+    options:{ plugins:{ tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + (c.parsed.y == null ? "—" : fmtSeconds(Math.round(c.parsed.y * 60))); } } } }, scales:{ y:{ beginAtZero:true, title:{ display:true, text:"minutes" } } } } });
+
+  trChart("trcUtil", { type:"line", data:{ labels:labels, datasets:[
+      { label:"Utilization", data:S.map(function(s){ return s.util == null ? null : Math.round(s.util); }), borderColor:"hsl(265,60%,55%)", backgroundColor:"hsl(265,60%,55%)", tension:.3, spanGaps:true },
+      { label:"Goal (75%)", data:labels.map(function(){ return 75; }), borderColor:"hsl(142,50%,45%)", borderDash:[6,4], pointRadius:0, fill:false } ] },
+    options:{ scales:{ y:{ beginAtZero:true, max:100, ticks:{ callback:function(v){ return v + "%"; } } } } } });
+
+  trChart("trcProd", { type:"bar", data:{ labels:labels, datasets:[
+      { type:"line", label:"Cases per analyst per day", data:S.map(function(s){ return round1(s.casesPerDay); }), borderColor:"hsl(220,80%,55%)", backgroundColor:"hsl(220,80%,55%)", tension:.3, spanGaps:true, yAxisID:"y" },
+      { type:"bar", label:"People working", data:S.map(function(s){ return s.people; }), backgroundColor:"hsla(260,25%,60%,.35)", borderRadius:3, yAxisID:"y1" } ] },
+    options:{ scales:{ y:{ beginAtZero:true, position:"left", title:{ display:true, text:"cases" } }, y1:{ beginAtZero:true, position:"right", grid:{ drawOnChartArea:false }, ticks:{ precision:0 }, title:{ display:true, text:"people" } } } } });
+
+  trChart("trcPace", { type:"line", data:{ labels:labels, datasets:[{ label:"All cases", data:S.map(function(s){ return s.underPct == null ? null : Math.round(s.underPct); }), borderColor:"hsl(152,62%,33%)", backgroundColor:"hsl(152,62%,33%)", borderWidth:3, tension:.3, spanGaps:true }]
+      .concat(plats.map(function(p){ return { label:p, data:S.map(function(s){ var u = s.platUnder(p); return u == null ? null : Math.round(u); }), borderColor:PLATFORM_COLORS[p], backgroundColor:PLATFORM_COLORS[p], borderDash:[4,3], tension:.3, spanGaps:true }; })) },
+    options:{ scales:{ y:{ beginAtZero:true, max:100, ticks:{ callback:function(v){ return v + "%"; } } } } } });
+
+  trChart("trcTime", { type:"bar", data:{ labels:labels, datasets:[
+      { label:"Queue work", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(b.queue / b.days) : null; }), backgroundColor:"hsl(265,60%,55%)", borderRadius:3 },
+      { label:"Other work", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(Math.max(0, b.onClock - b.queue) / b.days) : null; }), backgroundColor:"hsla(265,30%,60%,.45)", borderRadius:3 },
+      { label:"Untracked", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(b.untracked / b.days) : null; }), backgroundColor:"hsl(43,90%,50%)", borderRadius:3 } ] },
+    options:{ plugins:{ tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + (c.parsed.y == null ? "–" : fmtDurationShort(Math.round(c.parsed.y * 3600))); } } } }, scales:{ x:{ stacked:true, grid:{ display:false } }, y:{ stacked:true, beginAtZero:true, title:{ display:true, text:"hours" } } } } });
+
+  var kKeys = ["Kount|FP","Kount|R"].filter(function(k){ return S.some(function(s){ return s.typeCount(k); }); });
+  if (!kKeys.length) trHideCard("trcKount");
+  else trChart("trcKount", { type:"bar", data:{ labels:labels, datasets: kKeys.map(function(k, i){ return { label:trTypeLabel(k), data:S.map(function(s){ return s.typeCount(k); }), backgroundColor:i === 0 ? "hsl(175,70%,35%)" : "hsl(220,80%,55%)", borderRadius:3 }; }) },
+    options:{ scales:{ x:{ stacked:true, grid:{ display:false } }, y:{ stacked:true, beginAtZero:true, ticks:{ precision:0 } } } } });
+
+  var vKeys = VECTOR_STREAM_ORDER.map(function(c){ return "Vector Review|" + c; }).filter(function(k){ return S.some(function(s){ return s.typeCount(k); }); });
+  if (!vKeys.length) trHideCard("trcVector");
+  else trChart("trcVector", { type:"bar", data:{ labels:labels, datasets: vKeys.map(function(k){ var code = k.split("|")[1]; return { label:trTypeLabel(k), data:S.map(function(s){ return s.typeCount(k); }), backgroundColor:TR_STREAM_COLORS[VECTOR_STREAM_ORDER.indexOf(code) % TR_STREAM_COLORS.length], borderRadius:3 }; }) },
+    options:{ scales:{ x:{ stacked:true, grid:{ display:false } }, y:{ stacked:true, beginAtZero:true, ticks:{ precision:0 } } } } });
+
+  // Time by task: the 8 biggest tasks over the shown range, the rest as Other.
+  var tasks = state.tr.data.tasks || [], tot = {};
+  keys.forEach(function(k){ Object.keys(buckets[k].tasks).forEach(function(ti){ tot[ti] = (tot[ti] || 0) + buckets[k].tasks[ti]; }); });
+  var top = Object.keys(tot).sort(function(a,b){ return tot[b] - tot[a]; }).slice(0, 8);
+  var tDatasets = top.map(function(ti, i){ return { label:tasks[ti] || "Unknown", data:keys.map(function(k){ return hrs(buckets[k].tasks[ti] || 0); }), backgroundColor:TR_TASK_COLORS[i], borderRadius:2 }; });
+  if (Object.keys(tot).length > top.length) tDatasets.push({ label:"Other", data:keys.map(function(k){ var o = 0; Object.keys(buckets[k].tasks).forEach(function(ti){ if (top.indexOf(ti) === -1) o += buckets[k].tasks[ti]; }); return hrs(o); }), backgroundColor:TR_TASK_COLORS[8], borderRadius:2 });
+  if (!tDatasets.length) trHideCard("trcTasks");
+  else trChart("trcTasks", { type:"bar", data:{ labels:labels, datasets:tDatasets }, options:{ scales:{ x:{ stacked:true, grid:{ display:false } }, y:{ stacked:true, beginAtZero:true, title:{ display:true, text:"hours" } } } } });
+
+  trChart("trcOt", { type:"bar", data:{ labels:labels, datasets:[{ label:"Overtime", data:S.map(function(s){ return hrs(s.ot); }), backgroundColor:"hsl(28,85%,55%)", borderRadius:3 }] },
+    options:{ plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:function(c){ return "Overtime: " + fmtDurationShort(Math.round(c.parsed.y * 3600)); } } } }, scales:{ x:{ grid:{ display:false } }, y:{ beginAtZero:true, title:{ display:true, text:"hours" } } } } });
+
+  // Last 12 weeks (moved here from the dashboard): every case type, people filters apply.
+  var saveCt = state.tr.caseType; state.tr.caseType = "all";
+  var weeks = trGroup(rows, "week"); state.tr.caseType = saveCt;
+  var wKeys = Object.keys(weeks).slice(-12), W = wKeys.map(function(k){ return trStats(weeks[k]); });
+  trChart("trc12", { type:"line", data:{ labels:wKeys.map(function(k){ return trLabel(k, "week"); }), datasets:[
+      { label:"Cases", data:W.map(function(s){ return s.cases; }), borderColor:"hsl(220,80%,55%)", backgroundColor:"hsl(220,80%,55%)", yAxisID:"y", tension:.3 },
+      { label:"Avg AHT (min)", data:W.map(function(s){ return s.aht == null ? null : round1(s.aht / 60); }), borderColor:"hsl(45,90%,45%)", backgroundColor:"hsl(45,90%,45%)", yAxisID:"y1", tension:.3, spanGaps:true } ] },
+    options:{ scales:{ y:{ position:"left", beginAtZero:true, ticks:{ precision:0 }, title:{ display:true, text:"Cases" } }, y1:{ position:"right", beginAtZero:true, grid:{ drawOnChartArea:false }, title:{ display:true, text:"Avg AHT (min)" } } } } });
+}
+
 function showView(view){
-  ["dashboard","team","users"].forEach(function(v){document.getElementById("view-"+v).style.display=v===view?"block":"none";});
+  ["dashboard","team","users","trends"].forEach(function(v){document.getElementById("view-"+v).style.display=v===view?"block":"none";});
   var teamBtn = document.getElementById("teamDirBtn");
   if (teamBtn) teamBtn.innerHTML = (view==="team") ? "🏠 Dashboard" : "👥 Team Directory";
+  var trBtn = document.getElementById("trendsBtn");
+  if (trBtn) trBtn.innerHTML = (view==="trends") ? "🏠 Dashboard" : "📈 Trends";
 }
 // ============================================================
 // REFRESH — reloads whatever view is showing with fresh data, keeping
 // the selected period, filters and analyst. No page reload needed.
 // ============================================================
 function currentView(){
-  var v=["dashboard","team","users"].filter(function(x){var el=document.getElementById("view-"+x);return el&&el.style.display!=="none";});
+  var v=["dashboard","team","users","trends"].filter(function(x){var el=document.getElementById("view-"+x);return el&&el.style.display!=="none";});
   return v[0]||"dashboard";
 }
 function refreshCurrentView(){
@@ -3141,6 +3706,8 @@ function refreshCurrentView(){
     if(document.getElementById("teamStartDate").value&&document.getElementById("teamEndDate").value)loadTeamData();
   }else if(view==="users"){
     loadUsers();
+  }else if(view==="trends"){
+    loadTrends(true);
   }
   if(btn){
     btn.disabled=true;btn.classList.add("spinning");
@@ -3207,7 +3774,7 @@ function setupTheme(){
   document.getElementById("themeToggle").addEventListener("click",function(){applyTheme(!state.isDark);});
   document.getElementById("themePaletteBtn").addEventListener("click", openThemeModal);
 }
-function applyTheme(dark){state.isDark=dark;document.body.classList.toggle("dark",dark);document.getElementById("themeToggle").textContent=dark?"☀️":"🌙";if(localStorage)localStorage.setItem("theme",dark?"dark":"light");if(state.taskChart)renderChart();if(state.caseChart)renderCaseChart();if(state.trendsLoaded)renderTrendsChart();}
+function applyTheme(dark){state.isDark=dark;document.body.classList.toggle("dark",dark);document.getElementById("themeToggle").textContent=dark?"☀️":"🌙";if(localStorage)localStorage.setItem("theme",dark?"dark":"light");if(state.taskChart)renderChart();if(state.caseChart)renderCaseChart();if(state.trendsLoaded)renderTrendsChart();if(state.tr&&state.tr.data)renderTrends();}
 
 function setDefaultDateRanges(){var t=new Date(),s=new Date(t.getTime()-42*86400000);document.getElementById("teamStartDate").value=formatDate(s);document.getElementById("teamEndDate").value=formatDate(t);}
 
