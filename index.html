@@ -3512,7 +3512,8 @@ function renderTrends(){
   var html = '';
 
   // AHT tiles over the whole selected range (same look as the dashboard's).
-  html += '<h2 class="section-heading">⏱️ Average handle time · ' + esc(trLabelLong(thenKey)) + ' – ' + esc(nowLabel) + '</h2>'
+  html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.85rem"><h2 class="section-heading" style="margin:0">⏱️ Average handle time · ' + esc(trLabelLong(thenKey)) + ' – ' + esc(nowLabel) + '</h2>'
+    + '<button class="btn btn-primary btn-sm" type="button" id="trExportAllBtn" onclick="exportTrendsAll()" title="Every section of this page in one Excel file">⬇ Export all (Excel)</button></div>'
     + '<div class="stats-grid-centered">' + trAhtTiles(trMergeBuckets(colB)) + '</div>';
 
   var headCells = colKeys.map(function(k, i){ return '<th class="n">' + esc(trLabel(k, "month")) + (partial && i === colKeys.length - 1 ? ' <span style="font-weight:400;color:var(--text-muted)">(so far)</span>' : '') + '</th>'; }).join("");
@@ -3618,37 +3619,39 @@ function trExportHeader(ctx, title){
   return [[title], ["Range", trLabelLong(ctx.thenKey) + " to " + trLabelLong(ctx.nowKey) + (ctx.partial ? " (this month so far)" : "")], ["Filters", trFiltersLabel()], ["Exported", new Date().toLocaleString()], []];
 }
 function trRound(v, d){ if (v == null || !isFinite(v)) return ""; var m = Math.pow(10, d || 0); return Math.round(v * m) / m; }
-function exportTrendsMonths(){
-  var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
-  var cols = ctx.colB.map(trStats), whole = trStats(trMergeBuckets(ctx.colB));
-  var all = cols.concat([whole]);
-  var out = trExportHeader(ctx, "PI Productivity Suite · Trends, month by month");
-  out.push(["Group","Metric","Unit"].concat(ctx.colKeys.map(function(k, i){ return trLabel(k, "month") + (ctx.partial && i === ctx.colKeys.length - 1 ? " (so far)" : ""); })).concat(["Whole range"]));
-  function line(group, label, unit, get){ out.push([group, label, unit].concat(all.map(function(c){ return get(c); }))); }
-  var hrs = function(v){ return v == null ? "" : trRound(v / 3600, 2); };
-  var anyPlat = function(p){ return cols.some(function(c){ return c.platCount(p); }); };
-  var plats = TR_PLATFORMS.filter(anyPlat), types = trTypeKeys(cols);
+function trMmss(sec){ if (sec == null || !isFinite(sec) || sec <= 0) return ""; sec = Math.round(sec); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+function trHrs(v){ return v == null ? "" : trRound(v / 3600, 2); }
+function trColLabel(ctx, k, i){ return trLabel(k, "month") + (ctx.partial && i === ctx.colKeys.length - 1 ? " (so far)" : ""); }
+
+// Month by month: header row + one row per metric (months, then Whole range).
+function trBuildMonthRows(ctx){
+  var cols = ctx.colB.map(trStats), whole = trStats(trMergeBuckets(ctx.colB)), all = cols.concat([whole]);
+  var out = [["Group","Metric","Unit"].concat(ctx.colKeys.map(function(k, i){ return trColLabel(ctx, k, i); })).concat(["Whole range"])];
+  function line(group, label, unit, get){ out.push([group, label, unit].concat(all.map(get))); }
+  // AHT twice: seconds (for math) and m:ss (to read).
+  function aht(label, get){ line("Handle time", label, "seconds", function(c){ return trRound(get(c)); }); line("Handle time", label, "m:ss", function(c){ return trMmss(get(c)); }); }
+  var plats = TR_PLATFORMS.filter(function(p){ return cols.some(function(c){ return c.platCount(p); }); }), types = trTypeKeys(cols);
   line("Cases","Cases","count", function(c){ return c.cases; });
   line("Cases","Cases per analyst per day","count", function(c){ return trRound(c.casesPerDay, 1); });
   line("Cases","People working","count", function(c){ return c.people; });
   plats.forEach(function(p){ line("Cases", p, "count", function(c){ return c.platCount(p); }); });
   types.forEach(function(k){ line("Cases", trTypeLabelPlain(k), "count", function(c){ return c.typeCount(k); }); });
-  line("Handle time","All cases","seconds", function(c){ return trRound(c.aht); });
-  plats.forEach(function(p){ line("Handle time", p, "seconds", function(c){ return trRound(c.platAht(p)); }); });
-  types.forEach(function(k){ line("Handle time", trTypeLabelPlain(k), "seconds", function(c){ return trRound(c.typeAht(k)); }); });
+  aht("All cases", function(c){ return c.aht; });
+  plats.forEach(function(p){ aht(p, function(c){ return c.platAht(p); }); });
+  types.forEach(function(k){ aht(trTypeLabelPlain(k), function(c){ return c.typeAht(k); }); });
   line("Pace","Under pace target","%", function(c){ return trRound(c.underPct); });
   plats.forEach(function(p){ line("Pace", p, "%", function(c){ return trRound(c.platUnder(p)); }); });
   line("Time","Utilization","%", function(c){ return trRound(c.util); });
-  line("Time","Queue time per analyst per day","hours", function(c){ return hrs(c.queuePerDay); });
-  line("Time","Untracked time per analyst per day","hours", function(c){ return hrs(c.untrackedPerDay); });
-  line("Time","Logged time","hours", function(c){ return hrs(c.logged); });
-  line("Time","Overtime","hours", function(c){ return hrs(c.ot); });
-  line("Time","Overtime per person","hours", function(c){ return hrs(c.otPerPerson); });
-  trDownloadCsv("trends_months_" + ctx.thenKey + "_to_" + ctx.nowKey + ".csv", out);
-  toast("success","Exported " + ctx.colKeys.length + " months");
+  line("Time","Queue time per analyst per day","hours", function(c){ return trHrs(c.queuePerDay); });
+  line("Time","Untracked time per analyst per day","hours", function(c){ return trHrs(c.untrackedPerDay); });
+  line("Time","Logged time","hours", function(c){ return trHrs(c.logged); });
+  line("Time","Overtime","hours", function(c){ return trHrs(c.ot); });
+  line("Time","Overtime per person","hours", function(c){ return trHrs(c.otPerPerson); });
+  return out;
 }
-function exportTrendsPeople(){
-  var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
+
+// By person: one row per person per month.
+function trBuildPeopleRows(ctx){
   var by = {}, keys = {};
   ctx.colKeys.forEach(function(k){ keys[k] = 1; });
   ctx.rows.forEach(function(r){
@@ -3657,25 +3660,125 @@ function exportTrendsPeople(){
     trAdd(p[mk] || (p[mk] = trNewBucket()), r);
   });
   var names = Object.keys(by).sort();
-  if (!names.length) { toast("error","No one has activity in these months"); return; }
   var plats = TR_PLATFORMS.filter(function(p){ return names.some(function(n){ return Object.keys(by[n]).some(function(k){ return by[n][k].plat[p]; }); }); });
-  var out = trExportHeader(ctx, "PI Productivity Suite · Trends by person");
-  out.push(["Name","Role","Team","Month","Cases","Cases per day","Days worked","AHT (seconds)"].concat(plats.map(function(p){ return p + " cases"; })).concat(plats.map(function(p){ return p + " AHT (seconds)"; }))
-    .concat(["Under pace target (%)","Utilization (%)","Queue hours per day","Untracked hours per day","Logged hours","Overtime hours"]));
+  var out = [["Name","Role","Team","Month","Cases","Cases per day","Days worked","AHT (seconds)","AHT (m:ss)"]
+    .concat(plats.map(function(p){ return p + " cases"; }))
+    .concat([].concat.apply([], plats.map(function(p){ return [p + " AHT (seconds)", p + " AHT (m:ss)"]; })))
+    .concat(["Under pace target (%)","Utilization (%)","Queue hours per day","Untracked hours per day","Logged hours","Overtime hours"])];
   names.forEach(function(n){
     var k = normName(n);
     ctx.colKeys.forEach(function(mk, i){
       var b = by[n][mk]; if (!b) return;
       var st = trStats(b);
-      out.push([n, state.analystRoleMap[k] || "", state.analystTeamMap[k] || "", trLabel(mk, "month") + (ctx.partial && i === ctx.colKeys.length - 1 ? " (so far)" : ""),
-        st.cases, trRound(st.casesPerDay, 1), st.days, trRound(st.aht)]
+      out.push([n, state.analystRoleMap[k] || "", state.analystTeamMap[k] || "", trColLabel(ctx, mk, i), st.cases, trRound(st.casesPerDay, 1), st.days, trRound(st.aht), trMmss(st.aht)]
         .concat(plats.map(function(p){ return st.platCount(p); }))
-        .concat(plats.map(function(p){ return trRound(st.platAht(p)); }))
-        .concat([trRound(st.underPct), trRound(st.util), st.queuePerDay == null ? "" : trRound(st.queuePerDay / 3600, 2), st.untrackedPerDay == null ? "" : trRound(st.untrackedPerDay / 3600, 2), trRound(st.logged / 3600, 2), trRound(st.ot / 3600, 2)]));
+        .concat([].concat.apply([], plats.map(function(p){ return [trRound(st.platAht(p)), trMmss(st.platAht(p))]; })))
+        .concat([trRound(st.underPct), trRound(st.util), trHrs(st.queuePerDay), trHrs(st.untrackedPerDay), trHrs(st.logged), trHrs(st.ot)]));
     });
   });
-  trDownloadCsv("trends_people_" + ctx.thenKey + "_to_" + ctx.nowKey + ".csv", out);
-  toast("success","Exported " + names.length + " people");
+  return out;
+}
+
+// AHT tiles: the whole range, every platform, Kount type and Vector stream.
+function trBuildAhtRows(ctx){
+  var b = trMergeBuckets(ctx.colB), st = trStats(b);
+  var out = [["Platform","Type / stream","Cases","Timed cases","Not timed","AHT (seconds)","AHT (m:ss)","Under pace target (%)"]];
+  function add(plat, type, v){
+    if (!v || !v[0]) return;
+    var a = v[1] ? v[2] / v[1] : null;
+    out.push([plat, type, v[0], v[1], v[0] - v[1], trRound(a), trMmss(a), v[1] ? trRound(v[3] / v[1] * 100) : ""]);
+  }
+  add("All cases", "", [b.cases, b.timed, b.sum, b.under]);
+  TR_PLATFORMS.forEach(function(p){
+    add(p, "All", b.plat[p]);
+    if (p === "Kount") ["FP","R"].forEach(function(t){ add(p, KOUNT_TYPE_LABEL[t], b.type["Kount|" + t]); });
+    if (p === "Vector Review") VECTOR_STREAM_ORDER.forEach(function(c){ add(p, vectorStreamName(c), b.type["Vector Review|" + c]); });
+  });
+  return out;
+}
+
+// Weekly: the numbers behind the charts, one row per week.
+function trBuildWeeklyRows(ctx){
+  var weeks = trGroupFrom(ctx.rows, "week", ctx.thenKey + "-01"), keys = Object.keys(weeks);
+  var lastDay = formatDate(new Date(+ctx.nowKey.slice(0,4), +ctx.nowKey.slice(5,7), 0));
+  keys = keys.filter(function(k){ return k <= lastDay; });
+  var plats = TR_PLATFORMS.filter(function(p){ return keys.some(function(k){ return weeks[k].plat[p]; }); });
+  var out = [["Week starting","People working","Days worked","Cases","Cases per analyst per day","AHT (seconds)","AHT (m:ss)"]
+    .concat(plats.map(function(p){ return p + " cases"; }))
+    .concat(plats.map(function(p){ return p + " AHT (seconds)"; }))
+    .concat(["Under pace target (%)","Utilization (%)","Queue hours per day","Other work hours per day","Untracked hours per day","Logged hours","Overtime hours"])];
+  keys.forEach(function(k){
+    var b = weeks[k], st = trStats(b);
+    out.push([k, st.people, st.days, st.cases, trRound(st.casesPerDay, 1), trRound(st.aht), trMmss(st.aht)]
+      .concat(plats.map(function(p){ return st.platCount(p); }))
+      .concat(plats.map(function(p){ return trRound(st.platAht(p)); }))
+      .concat([trRound(st.underPct), trRound(st.util), trHrs(st.queuePerDay), b.days ? trHrs(Math.max(0, b.onClock - b.queue) / b.days) : "", trHrs(st.untrackedPerDay), trHrs(st.logged), trHrs(st.ot)]));
+  });
+  return out;
+}
+
+// Time by task: hours per task per month.
+function trBuildTaskRows(ctx){
+  var tasks = state.tr.data.tasks || [], tot = {};
+  ctx.colB.forEach(function(b){ Object.keys(b.tasks).forEach(function(ti){ tot[ti] = (tot[ti] || 0) + b.tasks[ti]; }); });
+  var order = Object.keys(tot).sort(function(a,b){ return tot[b] - tot[a]; });
+  var out = [["Task"].concat(ctx.colKeys.map(function(k, i){ return trColLabel(ctx, k, i) + " (hours)"; })).concat(["Whole range (hours)"])];
+  order.forEach(function(ti){ out.push([tasks[ti] || "Unknown"].concat(ctx.colB.map(function(b){ return trHrs(b.tasks[ti] || 0); })).concat([trHrs(tot[ti])])); });
+  return out;
+}
+
+function exportTrendsMonths(){
+  var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
+  trDownloadCsv("trends_months_" + ctx.thenKey + "_to_" + ctx.nowKey + ".csv", trExportHeader(ctx, "PI Productivity Suite · Trends, month by month").concat(trBuildMonthRows(ctx)));
+  toast("success","Exported " + ctx.colKeys.length + " months");
+}
+function exportTrendsPeople(){
+  var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
+  var rows = trBuildPeopleRows(ctx);
+  if (rows.length < 2) { toast("error","No one has activity in these months"); return; }
+  trDownloadCsv("trends_people_" + ctx.thenKey + "_to_" + ctx.nowKey + ".csv", trExportHeader(ctx, "PI Productivity Suite · Trends by person").concat(rows));
+  toast("success","Exported " + (rows.length - 1) + " rows");
+}
+
+// Everything in one Excel workbook, one tab per section. The Excel library
+// only loads when this button is used.
+var TR_XLSX_URLS = ["https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js", "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"];
+function trLoadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  function tryUrl(i){
+    if (i >= TR_XLSX_URLS.length) return Promise.reject(new Error("Couldn't load the Excel library"));
+    return new Promise(function(res, rej){
+      var sc = document.createElement("script"); sc.src = TR_XLSX_URLS[i];
+      sc.onload = function(){ window.XLSX ? res(window.XLSX) : rej(); }; sc.onerror = function(){ rej(); };
+      document.head.appendChild(sc);
+    }).catch(function(){ return tryUrl(i + 1); });
+  }
+  return tryUrl(0);
+}
+function exportTrendsAll(){
+  var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
+  var btn = document.getElementById("trExportAllBtn"); if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
+  var done = function(){ if (btn) { btn.disabled = false; btn.textContent = "⬇ Export all (Excel)"; } };
+  trLoadXlsx().then(function(X){
+    var about = trExportHeader(ctx, "PI Productivity Suite · Trends").slice(0, 4).concat([[],
+      ["Tabs"], ["AHT", "Average handle time over the whole range (the tiles), by platform, Kount type and Vector stream"],
+      ["Month by month", "Every metric, one column per month, plus the whole range"], ["By person", "One row per person per month"],
+      ["Weekly", "The numbers behind the charts, one row per week"], ["Time by task", "Hours per task per month"], [],
+      ["Units"], ["AHT", "seconds, plus m:ss to read"], ["Time", "hours"], ["Percents", "whole numbers"],
+      ["Case filter", "The Case Type filter narrows case numbers only; time can't be split by case type"]]);
+    var wb = X.utils.book_new();
+    [["About", about], ["AHT", trBuildAhtRows(ctx)], ["Month by month", trBuildMonthRows(ctx)], ["By person", trBuildPeopleRows(ctx)], ["Weekly", trBuildWeeklyRows(ctx)], ["Time by task", trBuildTaskRows(ctx)]].forEach(function(t){
+      var ws = X.utils.aoa_to_sheet(t[1]);
+      var widths = []; t[1].forEach(function(r){ r.forEach(function(v, i){ widths[i] = Math.min(48, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
+      ws["!cols"] = widths.map(function(w){ return { wch: w }; });
+      X.utils.book_append_sheet(wb, ws, t[0]);
+    });
+    X.writeFile(wb, "trends_" + ctx.thenKey + "_to_" + ctx.nowKey + ".xlsx");
+    toast("success", "Exported the full Trends workbook");
+  }).catch(function(err){
+    toast("error", (err && err.message ? err.message : "Excel export failed") + ". Downloading the CSVs instead.");
+    exportTrendsMonths(); exportTrendsPeople();
+  }).then(done);
 }
 function trTypeLabelPlain(k){
   var i = k.indexOf("|"), plat = k.slice(0, i), type = k.slice(i + 1);
