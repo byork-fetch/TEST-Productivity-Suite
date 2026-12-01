@@ -3513,7 +3513,10 @@ function renderTrends(){
 
   // AHT tiles over the whole selected range (same look as the dashboard's).
   html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.85rem"><h2 class="section-heading" style="margin:0">⏱️ Average handle time · ' + esc(trLabelLong(thenKey)) + ' – ' + esc(nowLabel) + '</h2>'
-    + '<button class="btn btn-primary btn-sm" type="button" id="trExportAllBtn" onclick="exportTrendsAll()" title="Every section of this page in one Excel file">⬇ Export all (Excel)</button></div>'
+    + '<span style="display:flex;gap:.5rem;flex-wrap:wrap">'
+    + '<button class="btn btn-primary btn-sm" type="button" id="trExportAllBtn" onclick="exportTrendsAll(true)" title="Every section of this page plus every case and time entry in the range, in one Excel file">⬇ Export all + case & time history</button>'
+    + '<button class="btn btn-outline btn-sm" type="button" id="trExportSumBtn" onclick="exportTrendsAll(false)" title="Every section of this page in one Excel file, without the raw case and time rows (faster)">⬇ Export all (no history)</button>'
+    + '</span></div>'
     + '<div class="stats-grid-centered">' + trAhtTiles(trMergeBuckets(colB)) + '</div>';
 
   var headCells = colKeys.map(function(k, i){ return '<th class="n">' + esc(trLabel(k, "month")) + (partial && i === colKeys.length - 1 ? ' <span style="font-weight:400;color:var(--text-muted)">(so far)</span>' : '') + '</th>'; }).join("");
@@ -3803,12 +3806,17 @@ function trLoadXlsx(){
   }
   return tryUrl(0);
 }
-function exportTrendsAll(){
+// withHistory=true: also the raw Case history and Time history tabs.
+function exportTrendsAll(withHistory){
   var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
-  var btn = document.getElementById("trExportAllBtn"); if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
-  var done = function(){ if (btn) { btn.disabled = false; btn.textContent = "⬇ Export all (Excel)"; } };
-  var hist = null, histErr = "";
+  var btn = document.getElementById(withHistory ? "trExportAllBtn" : "trExportSumBtn"), label = btn ? btn.textContent : "";
+  var other = document.getElementById(withHistory ? "trExportSumBtn" : "trExportAllBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
+  if (other) other.disabled = true;
+  var done = function(){ if (btn) { btn.disabled = false; btn.textContent = label; } if (other) other.disabled = false; };
+  var hist = null, histErr = withHistory ? "" : "left out (exported without history)";
   trLoadXlsx().then(function(X){
+    if (!withHistory) return X;
     if (btn) btn.textContent = "Getting case & time history…";
     return trFetchHistory(ctx).then(function(h){ hist = h; }, function(err){ histErr = (err && err.message) || "couldn't load"; }).then(function(){ return X; });
   }).then(function(X){
@@ -3830,8 +3838,9 @@ function exportTrendsAll(){
       ws["!cols"] = widths.map(function(w){ return { wch: w }; });
       X.utils.book_append_sheet(wb, ws, t[0]);
     });
-    X.writeFile(wb, "trends_" + ctx.thenKey + "_to_" + ctx.nowKey + ".xlsx");
-    if (hist) toast("success", "Exported Trends with " + hist.cases.length.toLocaleString() + " cases and " + hist.entries.length.toLocaleString() + " time entries");
+    X.writeFile(wb, "trends_" + ctx.thenKey + "_to_" + ctx.nowKey + (hist ? "_with_history" : "") + ".xlsx");
+    if (!withHistory) toast("success", "Exported the Trends workbook (no case & time history)");
+    else if (hist) toast("success", "Exported Trends with " + hist.cases.length.toLocaleString() + " cases and " + hist.entries.length.toLocaleString() + " time entries");
     else toast("error", "Exported Trends, but the case & time history couldn't load (" + histErr + "). Try again in a minute.");
   }).catch(function(err){
     toast("error", (err && err.message ? err.message : "Excel export failed") + ". Downloading the CSVs instead.");
