@@ -3398,17 +3398,17 @@ function trFillPeopleFilters(rows){
   rSel.innerHTML = '<option value="all">All Roles</option>' + roles.map(function(r){ return '<option value="'+esc(r)+'">'+esc(r)+'</option>'; }).join("");
   tSel.value = state.tr.team; rSel.value = state.tr.role;
 }
+function trPersonPasses(name){
+  var k = normName(name), a = state.tr.analyst, t = state.tr.team, r = state.tr.role;
+  if (a !== "all") return name === a;
+  if (state.privilegedNames[k] || state.hiddenAssignmentNames[k]) return false;
+  if (t !== "all" && state.analystTeamMap[k] !== t) return false;
+  if (r !== "all" && state.analystRoleMap[k] !== r) return false;
+  return true;
+}
 function trFilteredRows(){
   var d = state.tr.data; if (!d) return [];
-  var a = state.tr.analyst, t = state.tr.team, r = state.tr.role;
-  return d.rows.filter(function(row){
-    var name = row[1], k = normName(name);
-    if (a !== "all") return name === a;
-    if (state.privilegedNames[k] || state.hiddenAssignmentNames[k]) return false;
-    if (t !== "all" && state.analystTeamMap[k] !== t) return false;
-    if (r !== "all" && state.analystRoleMap[k] !== r) return false;
-    return true;
-  });
+  return d.rows.filter(function(row){ return trPersonPasses(row[1]); });
 }
 function trCaseKeyPasses(key){
   var ct = state.tr.caseType; if (ct === "all") return true;
@@ -3740,6 +3740,54 @@ function exportTrendsPeople(){
   toast("success","Exported " + (rows.length - 1) + " rows");
 }
 
+// ---------- raw history for the export (v4.4.3) ----------
+// The page only holds daily totals, so the export asks for the raw rows of
+// the shown months once (same request the dashboard uses), then applies
+// the page's people filters. Case History also follows the Case Type filter.
+function trHistoryRange(ctx){
+  var end = new Date(+ctx.nowKey.slice(0,4), +ctx.nowKey.slice(5,7), 0), today = new Date();
+  return { start: ctx.thenKey + "-01", end: formatDate(end > today ? today : end) };
+}
+function trFetchHistory(ctx){
+  var r = trHistoryRange(ctx);
+  return apiGet("getDashboardData", { start:r.start, end:r.end, priorStart:r.start, priorEnd:r.start }).then(function(res){
+    if (!res || res.error) throw new Error((res && res.error) || "No data");
+    var ct = state.tr.caseType;
+    var cases = normCasePlatforms(Array.isArray(res.cases) ? res.cases : []).filter(function(c){
+      if (!trPersonPasses(c.analyst) || c.date < r.start || c.date > r.end) return false;
+      if (ct === "FP" || ct === "R") return kountType(c) === ct;
+      if (isVectorTypeValue(ct)) return vectorStream(c) === ct.slice(2);
+      return true;
+    });
+    var entries = (Array.isArray(res.entries) ? res.entries : []).filter(function(e){ return trPersonPasses(e.analyst) && e.date >= r.start && e.date <= r.end; });
+    return { cases: cases, entries: entries };
+  });
+}
+function trLocalStamp(date, t){
+  if (!t) return "";
+  var ms = parseEntryTimeMs(date, t); if (ms == null) return String(t);
+  var d = new Date(ms); return formatDate(d) + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+}
+function trBuildCaseHistoryRows(cases){
+  var out = [["Date","Analyst","Platform","Kount type","Vector stream","Case ID","Link","Source","Handle (seconds)","Handle (m:ss)","Timing method","Solved at (your time)"]];
+  cases.slice().sort(function(a,b){ return String(a.date).localeCompare(String(b.date)) || String(a.solved_at||"").localeCompare(String(b.solved_at||"")); }).forEach(function(c){
+    var hs = (typeof c.handle_seconds === "number" && c.handle_seconds > 0) ? c.handle_seconds : "";
+    var kt = kountType(c), vs = vectorStream(c);
+    var solved = c.solved_at && !isNaN(new Date(c.solved_at).getTime()) ? trLocalStamp(c.date, c.solved_at) : (c.solved_at || "");
+    out.push([c.date, c.analyst, c.platform, kt ? KOUNT_TYPE_LABEL[kt] : "", vs ? vectorStreamName(vs) : "", c.case_id, caseUrl(c.platform, c.case_id), displaySource(c.source), hs, trMmss(hs), c.timing_method || "", solved]);
+  });
+  return out;
+}
+function trBuildTimeHistoryRows(entries){
+  var out = [["Date","Analyst","Activity","Start (your time)","End (your time)","Duration (seconds)","Duration (hours)","Queue work","Change","Reason"]];
+  entries.slice().sort(function(a,b){ return String(a.date).localeCompare(String(b.date)) || String(a.analyst).localeCompare(String(b.analyst)) || String(a.start_time||"").localeCompare(String(b.start_time||"")); }).forEach(function(e){
+    var change = e.entry_source === "manual" ? "added" : (e.edit_reason ? "edited" : "");
+    out.push([e.date, e.analyst, e.task, trLocalStamp(e.date, e.start_time), trLocalStamp(e.date, e.end_time), Number(e.duration) || 0, trHrs(Number(e.duration) || 0),
+      _taskMatches(e.task, UTILIZED_TASKS) ? "yes" : "", change, e.edit_reason || ""]);
+  });
+  return out;
+}
+
 // Everything in one Excel workbook, one tab per section. The Excel library
 // only loads when this button is used.
 var TR_XLSX_URLS = ["https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js", "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"];
@@ -3759,22 +3807,32 @@ function exportTrendsAll(){
   var ctx = state.tr.exportCtx; if (!ctx) { toast("error","Nothing to export yet"); return; }
   var btn = document.getElementById("trExportAllBtn"); if (btn) { btn.disabled = true; btn.textContent = "Preparing…"; }
   var done = function(){ if (btn) { btn.disabled = false; btn.textContent = "⬇ Export all (Excel)"; } };
+  var hist = null, histErr = "";
   trLoadXlsx().then(function(X){
+    if (btn) btn.textContent = "Getting case & time history…";
+    return trFetchHistory(ctx).then(function(h){ hist = h; }, function(err){ histErr = (err && err.message) || "couldn't load"; }).then(function(){ return X; });
+  }).then(function(X){
+    if (btn) btn.textContent = "Building workbook…";
     var about = trExportHeader(ctx, "PI Productivity Suite · Trends").slice(0, 4).concat([[],
       ["Tabs"], ["AHT", "Average handle time over the whole range (the tiles), by platform, Kount type and Vector stream"],
       ["Month by month", "Every metric, one column per month, plus the whole range"], ["By person", "One row per person per month"],
-      ["Weekly", "The numbers behind the charts, one row per week"], ["Time by task", "Hours per task per month"], [],
+      ["Weekly", "The numbers behind the charts, one row per week"], ["Time by task", "Hours per task per month"],
+      ["Case history", hist ? "Every case in the range (" + hist.cases.length.toLocaleString() + "), people filters and the Case Type filter applied" : "Not included: " + histErr],
+      ["Time history", hist ? "Every time entry in the range (" + hist.entries.length.toLocaleString() + "), people filters applied" : "Not included: " + histErr], [],
       ["Units"], ["AHT", "seconds, plus m:ss to read"], ["Time", "hours"], ["Percents", "whole numbers"],
       ["Case filter", "The Case Type filter narrows case numbers only; time can't be split by case type"]]);
     var wb = X.utils.book_new();
-    [["About", about], ["AHT", trBuildAhtRows(ctx)], ["Month by month", trBuildMonthRows(ctx)], ["By person", trBuildPeopleRows(ctx)], ["Weekly", trBuildWeeklyRows(ctx)], ["Time by task", trBuildTaskRows(ctx)]].forEach(function(t){
+    var tabs = [["About", about], ["AHT", trBuildAhtRows(ctx)], ["Month by month", trBuildMonthRows(ctx)], ["By person", trBuildPeopleRows(ctx)], ["Weekly", trBuildWeeklyRows(ctx)], ["Time by task", trBuildTaskRows(ctx)]];
+    if (hist) tabs.push(["Case history", trBuildCaseHistoryRows(hist.cases)], ["Time history", trBuildTimeHistoryRows(hist.entries)]);
+    tabs.forEach(function(t){
       var ws = X.utils.aoa_to_sheet(t[1]);
-      var widths = []; t[1].forEach(function(r){ r.forEach(function(v, i){ widths[i] = Math.min(48, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
+      var widths = []; t[1].slice(0, 300).forEach(function(r){ r.forEach(function(v, i){ widths[i] = Math.min(48, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
       ws["!cols"] = widths.map(function(w){ return { wch: w }; });
       X.utils.book_append_sheet(wb, ws, t[0]);
     });
     X.writeFile(wb, "trends_" + ctx.thenKey + "_to_" + ctx.nowKey + ".xlsx");
-    toast("success", "Exported the full Trends workbook");
+    if (hist) toast("success", "Exported Trends with " + hist.cases.length.toLocaleString() + " cases and " + hist.entries.length.toLocaleString() + " time entries");
+    else toast("error", "Exported Trends, but the case & time history couldn't load (" + histErr + "). Try again in a minute.");
   }).catch(function(err){
     toast("error", (err && err.message ? err.message : "Excel export failed") + ". Downloading the CSVs instead.");
     exportTrendsMonths(); exportTrendsPeople();
