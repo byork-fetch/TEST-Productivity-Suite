@@ -3711,7 +3711,7 @@ function trDrawCharts(buckets, gran, rows){
 
   trChart("trcTime", { type:"bar", data:{ labels:labels, datasets:[
       { label:"Queue work", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(b.queue / b.days) : null; }), backgroundColor:"hsl(265,60%,55%)", borderRadius:3 },
-      { label:"Other work", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(Math.max(0, b.onClock - b.queue) / b.days) : null; }), backgroundColor:"hsla(265,30%,60%,.45)", borderRadius:3 },
+      { label:"Other work", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(Math.max(0, b.onClock - b.queue) / b.days) : null; }), backgroundColor:"hsl(190,65%,42%)", borderRadius:3 },
       { label:"Untracked", data:keys.map(function(k){ var b = buckets[k]; return b.days ? hrs(b.untracked / b.days) : null; }), backgroundColor:"hsl(43,90%,50%)", borderRadius:3 } ] },
     options:{ plugins:{ tooltip:{ callbacks:{ label:function(c){ return c.dataset.label + ": " + (c.parsed.y == null ? "–" : fmtDurationShort(Math.round(c.parsed.y * 3600))); } } } }, scales:{ x:{ stacked:true, grid:{ display:false } }, y:{ stacked:true, beginAtZero:true, title:{ display:true, text:"hours" } } } } });
 
