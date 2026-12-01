@@ -522,7 +522,8 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
               <label for="trMonthsBack">Compare</label>
               <select id="trMonthsBack" class="form-select" style="width:auto"></select>
-              <label for="trMonthsBack">with this month</label>
+              <label for="trNowMode">with</label>
+              <select id="trNowMode" class="form-select" style="width:auto"><option value="current">this month so far</option><option value="last">last full month</option></select>
             </div>
             <div class="wow-toggle" role="group" aria-label="Chart detail">
               <button type="button" class="platform-filter-btn active" data-trgran="month" onclick="setTrendsGran('month')">By month</button>
@@ -3304,19 +3305,20 @@ var TRENDS_PREFS_KEY = "fps_trends_prefs";
 var TR_PLATFORMS = ["Kount","Dispute Review","Vector Review","RADAR"];
 var TR_STREAM_COLORS = ["hsl(275,60%,55%)","hsl(300,50%,55%)","hsl(250,55%,62%)","hsl(320,55%,55%)","hsl(230,50%,60%)","hsl(285,40%,45%)","hsl(200,55%,50%)","hsl(340,45%,60%)"];
 var TR_TASK_COLORS = ["hsl(220,70%,55%)","hsl(160,50%,40%)","hsl(275,55%,55%)","hsl(35,85%,50%)","hsl(0,60%,55%)","hsl(190,60%,45%)","hsl(320,50%,55%)","hsl(90,40%,45%)","hsl(0,0%,60%)"];
-state.tr = { data:null, loading:false, monthsBack:6, gran:"month", analyst:"all", team:"all", role:"all", caseType:"all", charts:{} };
+state.tr = { data:null, loading:false, monthsBack:6, gran:"month", nowMode:"current", analyst:"all", team:"all", role:"all", caseType:"all", charts:{} };
 
 function loadTrendsPrefs(){
   try {
     var p = JSON.parse(localStorage.getItem(TRENDS_PREFS_KEY) || "{}");
     if (p.monthsBack >= 1 && p.monthsBack <= 12) state.tr.monthsBack = p.monthsBack;
     if (p.gran === "week" || p.gran === "month") state.tr.gran = p.gran;
+    if (p.nowMode === "current" || p.nowMode === "last") state.tr.nowMode = p.nowMode;
     ["analyst","team","role"].forEach(function(k){ if (typeof p[k] === "string") state.tr[k] = p[k]; });
     if (p.caseType === "all" || isCaseTypeValue(p.caseType)) state.tr.caseType = p.caseType;
   } catch(e) {}
 }
 function saveTrendsPrefs(){
-  try { localStorage.setItem(TRENDS_PREFS_KEY, JSON.stringify({ monthsBack:state.tr.monthsBack, gran:state.tr.gran, analyst:state.tr.analyst, team:state.tr.team, role:state.tr.role, caseType:state.tr.caseType })); } catch(e) {}
+  try { localStorage.setItem(TRENDS_PREFS_KEY, JSON.stringify({ monthsBack:state.tr.monthsBack, gran:state.tr.gran, nowMode:state.tr.nowMode, analyst:state.tr.analyst, team:state.tr.team, role:state.tr.role, caseType:state.tr.caseType })); } catch(e) {}
 }
 
 var _trendsWired = false;
@@ -3328,6 +3330,9 @@ function openTrends(){
     for (var i = 1; i <= 12; i++) opts += '<option value="'+i+'">'+i+' month'+(i===1?'':'s')+' ago</option>';
     mb.innerHTML = opts; mb.value = String(state.tr.monthsBack);
     mb.addEventListener("change", function(){ state.tr.monthsBack = parseInt(this.value,10) || 6; saveTrendsPrefs(); loadTrends(false); });
+    var nm = document.getElementById("trNowMode");
+    nm.value = state.tr.nowMode;
+    nm.addEventListener("change", function(){ setTrendsNowMode(this.value); });
     document.getElementById("trCaseType").innerHTML = caseTypeOptionsHtml();
     document.getElementById("trCaseType").value = state.tr.caseType;
     [["trAnalyst","analyst"],["trTeam","team"],["trRole","role"],["trCaseType","caseType"]].forEach(function(p){
@@ -3337,6 +3342,13 @@ function openTrends(){
   }
   loadTrends(false);
 }
+
+function setTrendsNowMode(m){
+  state.tr.nowMode = m === "last" ? "last" : "current";
+  var nm = document.getElementById("trNowMode"); if (nm) nm.value = state.tr.nowMode;
+  saveTrendsPrefs(); renderTrends();
+}
+function trPrevMonthKey(key){ var p = key.split("-").map(Number); var d = new Date(p[0], p[1] - 2, 1); return formatDate(d).slice(0, 7); }
 
 function setTrendsGran(g, quiet){
   state.tr.gran = g === "week" ? "week" : "month";
@@ -3476,19 +3488,30 @@ function renderTrends(){
   var rows = trFilteredRows();
   var gran = state.tr.gran;
   var months = trGroup(rows, "month"), mKeys = Object.keys(months);
-  var nowKey = formatDate(new Date()).slice(0, 7);
+  var curKey = formatDate(new Date()).slice(0, 7);
+  var partial = state.tr.nowMode !== "last";
+  var nowKey = partial ? curKey : trPrevMonthKey(curKey);
   var thenKey = mKeys[Math.max(0, mKeys.length - 1 - state.tr.monthsBack)];
-  var visibleMonths = mKeys.slice(mKeys.indexOf(thenKey));
+  if (thenKey === nowKey) thenKey = trPrevMonthKey(nowKey); // "1 month ago" vs last full month
+  var visibleMonths = mKeys.indexOf(thenKey) === -1 ? mKeys : mKeys.slice(mKeys.indexOf(thenKey));
   var today = new Date(), daysSoFar = today.getDate();
+  var nowLabel = trLabelLong(nowKey) + (partial ? " (so far)" : "");
   var ctLabel = state.tr.caseType === "all" ? "" : " · case stats: " + (isVectorTypeValue(state.tr.caseType) ? "Vector Review " + vectorStreamName(state.tr.caseType.slice(2)) : "Kount " + KOUNT_TYPE_LABEL[state.tr.caseType]) + " only";
-  document.getElementById("trDesc").textContent = trLabelLong(thenKey) + " vs " + trLabelLong(nowKey) + " (so far, " + daysSoFar + " day" + (daysSoFar===1?"":"s") + ")" + ctLabel;
+  document.getElementById("trDesc").textContent = trLabelLong(thenKey) + " vs " + trLabelLong(nowKey) + (partial ? " (so far, " + daysSoFar + " day" + (daysSoFar===1?"":"s") + ")" : "") + ctLabel;
 
-  var T = trStats(months[thenKey] || trNewBucket()), N = trStats(months[nowKey] || trNewBucket());
+  var thenB = months[thenKey] || trNewBucket(), nowB = months[nowKey] || trNewBucket();
+  var T = trStats(thenB), N = trStats(nowB);
+  var thenEmpty = !Object.keys(thenB.names).length, nowEmpty = !Object.keys(nowB.names).length;
+  var notes = '';
+  if (thenEmpty) notes += '<p class="pace-card-sub" style="color:#b07a00">No data for ' + esc(trLabelLong(thenKey)) + '. Months older than 2 months come from the archive sheet; if this stays empty, the archive isn\'t connected to this backend.</p>';
+  if (nowEmpty && partial) notes += '<p class="pace-card-sub" style="color:#b07a00">Nothing recorded in ' + esc(trLabelLong(nowKey)) + ' yet. <button type="button" class="role-aht-link" onclick="setTrendsNowMode(\'last\')">Compare with ' + esc(trLabelLong(trPrevMonthKey(curKey))) + ' instead</button></p>';
   var html = '';
-  html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>' + esc(trLabelLong(thenKey)) + ' vs ' + esc(trLabelLong(nowKey)) + '</h2>'
-    + '<p class="pace-card-sub">This month is still in progress, so totals (cases, hours, overtime) don\'t get a change arrow. Rates and averages do, since they compare fairly.'+(daysSoFar < 7 ? ' Early in the month, rates swing a lot on a few days of data.' : '')+'</p></div>'
-    + '<div class="card-body"><div class="table-wrap"><table class="wow-table"><thead><tr><th>Metric</th><th class="n">' + esc(trLabelLong(thenKey)) + '</th><th class="n">' + esc(trLabelLong(nowKey)) + ' (so far)</th><th class="n">Change</th></tr></thead><tbody>'
-    + trCompareRows(T, N, months[thenKey], months[nowKey]) + '</tbody></table></div></div></div>';
+  html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>' + esc(trLabelLong(thenKey)) + ' vs ' + esc(nowLabel) + '</h2>'
+    + (partial ? '<p class="pace-card-sub">This month is still in progress, so totals (cases, hours, overtime) don\'t get a change arrow. Rates and averages do, since they compare fairly.'+(daysSoFar < 7 ? ' Early in the month, rates swing a lot on a few days of data, so you may want "last full month" instead.' : '')+'</p>'
+               : '<p class="pace-card-sub">Two full months, so every row gets a change arrow.</p>')
+    + notes + '</div>'
+    + '<div class="card-body"><div class="table-wrap"><table class="wow-table"><thead><tr><th>Metric</th><th class="n">' + esc(trLabelLong(thenKey)) + '</th><th class="n">' + esc(nowLabel) + '</th><th class="n">Change</th></tr></thead><tbody>'
+    + trCompareRows(T, N, partial) + '</tbody></table></div></div></div>';
 
   var charts = [
     ["trcCases","Cases by platform","cases per " + gran],
@@ -3507,7 +3530,7 @@ function renderTrends(){
     return '<div class="card" id="' + c[0] + 'Card"><div class="card-header"><h2>' + esc(c[1]) + '</h2><p class="pace-card-sub">' + esc(c[2]) + '</p></div><div class="card-body"><div class="tr-chart"><canvas id="' + c[0] + '"></canvas></div></div></div>';
   }).join("") + '</div>';
 
-  html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>By person</h2><p class="pace-card-sub">' + esc(trLabelLong(thenKey)) + ' → ' + esc(trLabelLong(nowKey)) + ' so far. Case columns follow the Case Type filter.</p></div>'
+  html += '<div class="card" style="margin-bottom:1.5rem"><div class="card-header"><h2>By person</h2><p class="pace-card-sub">' + esc(trLabelLong(thenKey)) + ' → ' + esc(nowLabel) + '. Case columns follow the Case Type filter.</p></div>'
     + '<div class="card-body"><div class="table-wrap table-wrap-scroll"><table><thead><tr><th>Name</th><th class="n" style="text-align:right">Cases per day</th><th style="text-align:right">AHT</th><th style="text-align:right">Under target</th><th style="text-align:right">Utilization</th><th style="text-align:right">Untracked per day</th></tr></thead><tbody>'
     + trPersonRows(rows, thenKey, nowKey) + '</tbody></table></div></div></div>';
 
@@ -3526,7 +3549,7 @@ function trGroupFrom(rows, gran, fromYmd){
   return out;
 }
 
-function trCompareRows(T, N){
+function trCompareRows(T, N, partial){
   var out = [];
   var n1 = function(v){ return v == null ? "–" : (Math.round(v * 10) / 10).toString(); };
   var n0 = function(v){ return v == null ? "–" : String(Math.round(v)); };
@@ -3537,7 +3560,10 @@ function trCompareRows(T, N){
   function group(t){ out.push('<tr class="wow-group"><td colspan="4">' + t + '</td></tr>'); }
   function row(label, a, b, fmt, kind, better){ out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n">' + wowChange(b, a, kind, better) + '</td></tr>'); }
   // Totals for a month still in progress would always look like a drop, so no arrow.
-  function total(label, a, b, fmt){ out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n"><span class="wow-flat">month in progress</span></td></tr>'); }
+  function total(label, a, b, fmt){
+    if (!partial) { row(label, a, b, fmt, "count", null); return; }
+    out.push('<tr><td>' + label + '</td><td class="n">' + fmt(a) + '</td><td class="n">' + fmt(b) + '</td><td class="n"><span class="wow-flat">month in progress</span></td></tr>');
+  }
   group("Cases");
   total("Cases", T.cases, N.cases, n0);
   row("Cases per analyst per day", T.casesPerDay, N.casesPerDay, n1, "count", "up");
