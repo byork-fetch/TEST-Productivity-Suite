@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta name="referrer" content="no-referrer" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>TEST · PI Productivity Suite</title>
 <link rel="icon" type="image/webp" href="fraudteamlogo.webp">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo" crossorigin="anonymous"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -258,6 +259,18 @@ i.ra{background:hsl(265,55%,55%);} i.rs{background:hsl(180,80%,27%);}
 .kt{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-weight:700;margin-right:.2rem;}
 .kt-fp{color:hsl(175,70%,30%);} .kt-r{color:hsl(220,80%,50%);}
 .dark .kt-fp{color:hsl(175,60%,58%);} .dark .kt-r{color:hsl(220,85%,72%);}
+/* v4.4.3: click a stat tile to flip between overall AHT and AHT by stream */
+.tile-flip{cursor:pointer;user-select:none;}
+.tile-flip:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+.tile-flip .tile-face-alt{display:none;}
+.tile-flip.show-alt .tile-face-main{display:none;}
+.tile-flip.show-alt .tile-face-alt{display:block;}
+.tile-flip-hint{display:block;margin-top:.45rem;font-size:.72rem;font-weight:600;color:hsl(275,55%,48%);}
+.dark .tile-flip-hint{color:hsl(275,75%,76%);}
+.tile-stream-row{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-size:.8rem;padding:.18rem 0;border-bottom:1px dashed var(--border);}
+.tile-stream-row strong{font-variant-numeric:tabular-nums;white-space:nowrap;}
+.tile-stream-row .cnt{font-size:.7rem;color:var(--text-muted);font-weight:400;margin-left:.25rem;}
+.tile-stream-none{font-size:.72rem;color:var(--text-muted);margin-top:.4rem;line-height:1.35;}
 /* v4.4.3: Trends page */
 .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:1.25rem;margin-bottom:1.5rem;}
 @media(max-width:560px){.tr-grid{grid-template-columns:1fr;}}
@@ -1650,25 +1663,50 @@ function renderCaseStats() {
     var fa=ahtFromCases(ks.fpCases), raK=ahtFromCases(ks.rCases);
     kAhtSub+='<br><span class="kt kt-fp">'+KOUNT_TYPE_LABEL.FP+'</span> '+fmtSeconds(fa.avgSec)+(fa.count?' ('+fa.count+')':'')+' · <span class="kt kt-r">'+KOUNT_TYPE_LABEL.R+'</span> '+fmtSeconds(raK.avgSec)+(raK.count?' ('+raK.count+')':'');
   }
-  // v4.4.3: Vector Review streams on the Vector Review AHT tile.
-  var vs=vectorStreamSplit(vc), vAhtSub=ahtSub(va,0);
-  VECTOR_STREAM_ORDER.forEach(function(code){
-    var list=vs.byCode[code]; if(!list||!list.length) return;
-    var a=ahtFromCases(list);
-    vAhtSub+='<br><span class="kt kt-v">'+esc(vectorStreamName(code))+'</span> '+list.length+' case'+(list.length===1?'':'s')+' · '+fmtSeconds(a.avgSec);
-  });
+  // v4.4.3: click the Vector Review tile to flip it from the overall AHT to
+  // AHT per stream (click again to flip back). The choice sticks while the
+  // filters and period change.
+  var vs=vectorStreamSplit(vc), vAhtSub=ahtSub(va,0)+'<span class="tile-flip-hint">Click for AHT by stream ⇄</span>';
+  var vPrior=vectorStreamSplit(prior.filter(function(c){return c.platform==='Vector Review';}));
+  var withCases=VECTOR_STREAM_ORDER.filter(function(code){ return (vs.byCode[code]||[]).length; });
+  var withoutCases=VECTOR_STREAM_ORDER.filter(function(code){ return !(vs.byCode[code]||[]).length; });
+  var vRows=withCases.map(function(code){
+    var list=vs.byCode[code], a=ahtFromCases(list), pa=ahtFromCases(vPrior.byCode[code]||[]);
+    return '<div class="tile-stream-row"><span class="kt kt-v">'+esc(vectorStreamName(code))+'</span><strong>'+fmtSeconds(a.avgSec)+'<span class="cnt">('+list.length+')</span>'+deltaBadge(a.avgSec,pa.avgSec,true)+'</strong></div>';
+  }).join('');
+  if (vs.untagged) { var ua=ahtFromCases(vc.filter(function(c){return !vectorStream(c);})); vRows+='<div class="tile-stream-row"><span style="color:var(--text-muted)">No stream</span><strong style="color:var(--text-muted)">'+fmtSeconds(ua.avgSec)+'<span class="cnt">('+vs.untagged+')</span></strong></div>'; }
+  if (!vRows) vRows='<div class="tile-stream-none">No Vector Review cases for this period.</div>';
+  var vAlt='<div class="stat-label">Vector Review AHT by stream</div>'+vRows
+    +(withoutCases.length && vc.length ? '<div class="tile-stream-none">No cases: '+withoutCases.map(function(c){return esc(vectorStreamName(c));}).join(', ')+'</div>' : '')
+    +(!vs.tagged && vc.length ? '<div class="tile-stream-none">Streams record from extension 4.4.3 on.</div>' : '')
+    +'<span class="tile-flip-hint">Click for overall AHT ⇄</span>';
   var cards=[
     {label:"Cases ("+periodLabel()+")",value:String(inRange.length)+deltaBadge(inRange.length,prior.length,null),sub:kCountTxt+" · Dispute Review "+zc.length+(rc.length?" · RADAR "+rc.length:"")+(vc.length?" · Vector Review "+vc.length:"")+" · vs. prior period: "+prior.length},
     {label:"Kount AHT",value:fmtSeconds(ka.avgSec)+deltaBadge(ka.avgSec,pka.avgSec,true),sub:kAhtSub},
     {label:"Dispute Review AHT",value:fmtSeconds(za.avgSec)+deltaBadge(za.avgSec,pza.avgSec,true),sub:ahtSub(za,zBulk)},
-    {label:"Vector Review AHT",value:fmtSeconds(va.avgSec)+deltaBadge(va.avgSec,pva.avgSec,true),sub:vAhtSub}
+    {label:"Vector Review AHT",value:fmtSeconds(va.avgSec)+deltaBadge(va.avgSec,pva.avgSec,true),sub:vAhtSub,alt:vAlt,flipKey:"vectorStreams"}
   ];
   // v4.3.9: RADAR is retired. Its AHT card only appears for date ranges
   // that still have RADAR cases in them (historical review).
   if (rc.length) cards.splice(3,0,{label:"RADAR AHT",value:fmtSeconds(ra.avgSec)+deltaBadge(ra.avgSec,pra.avgSec,true),sub:ahtSub(ra,rBulk)});
   var g=document.getElementById("caseStatsGrid");
-  if (g) g.innerHTML=cards.map(function(c){return '<div class="stat-card case-card"><div class="stat-label">'+c.label+'</div><div class="stat-value">'+c.value+'</div><div class="stat-sub">'+c.sub+'</div></div>';}).join("");
+  if (g) g.innerHTML=cards.map(function(c){
+    var main='<div class="stat-label">'+c.label+'</div><div class="stat-value">'+c.value+'</div><div class="stat-sub">'+c.sub+'</div>';
+    if (!c.alt) return '<div class="stat-card case-card">'+main+'</div>';
+    var on = !!(state.tileFlips && state.tileFlips[c.flipKey]);
+    return '<div class="stat-card case-card tile-flip'+(on?' show-alt':'')+'" tabindex="0" role="button" aria-pressed="'+on+'" data-flip="'+c.flipKey+'" onclick="toggleTileFlip(this)" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTileFlip(this);}">'
+      +'<div class="tile-face-main">'+main+'</div><div class="tile-face-alt">'+c.alt+'</div></div>';
+  }).join("");
   renderRoleAhtSection();
+}
+
+// v4.4.3: flip a stat tile between its two views (remembered across re-renders).
+function toggleTileFlip(el){
+  var key = el.getAttribute("data-flip");
+  state.tileFlips = state.tileFlips || {};
+  state.tileFlips[key] = !el.classList.contains("show-alt");
+  el.classList.toggle("show-alt", state.tileFlips[key]);
+  el.setAttribute("aria-pressed", String(state.tileFlips[key]));
 }
 
 // ============================================================
@@ -2701,7 +2739,7 @@ function renderSupervisorFilters(assignments){
   var visible=(assignments||[]).filter(function(a){ return !isHiddenAssignment(a); });
   var supers={};visible.forEach(function(a){supers[a.supervisor_email]=a.team_name||a.supervisor_email;});
   var html='<button class="tab-btn '+(state.selectedSupervisor===null?"active":"")+'" onclick="setSupervisorFilter(null)">All Teams</button>';
-  Object.entries(supers).forEach(function(kv){html+='<button class="tab-btn '+(state.selectedSupervisor===kv[0]?"active":"")+'" onclick="setSupervisorFilter(\''+esc(kv[0])+'\')">'+esc(kv[1])+'</button>';});
+  Object.entries(supers).forEach(function(kv){html+='<button class="tab-btn '+(state.selectedSupervisor===kv[0]?"active":"")+'" onclick="setSupervisorFilter(\''+jsq(kv[0])+'\')">'+esc(kv[1])+'</button>';});
   document.getElementById("supervisorFilters").innerHTML=html;
 }
 
@@ -2717,7 +2755,7 @@ function renderRoleFilters(assignments){
   var roles = [...new Set(visible.map(getEffectiveRole))].sort();
   if (roles.length <= 1) { el.innerHTML = ""; return; }
   var html = '<button class="tab-btn '+(state.selectedRole===null?"active":"")+'" onclick="setRoleFilter(null)">All Roles</button>';
-  roles.forEach(function(r){ html += '<button class="tab-btn '+(state.selectedRole===r?"active":"")+'" onclick="setRoleFilter(\''+esc(r)+'\')">'+esc(r)+'</button>'; });
+  roles.forEach(function(r){ html += '<button class="tab-btn '+(state.selectedRole===r?"active":"")+'" onclick="setRoleFilter(\''+jsq(r)+'\')">'+esc(r)+'</button>'; });
   el.innerHTML = html;
 }
 
@@ -2825,12 +2863,12 @@ function renderAttentionBanner(assignments, entries, cases) {
         var checked = state.attentionSelectedKeys[f.key] ? ' checked' : '';
         return '<div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.5rem .75rem;background:var(--muted-bg);border-radius:.5rem">'
           + '<label style="display:flex;align-items:center;gap:.6rem;flex:1;min-width:200px;cursor:pointer">'
-          + '<input type="checkbox" class="attention-flag-checkbox"'+checked+' onchange="toggleAttentionFlagSelection(\''+esc(f.key)+'\', this.checked)">'
+          + '<input type="checkbox" class="attention-flag-checkbox"'+checked+' onchange="toggleAttentionFlagSelection(\''+jsq(f.key)+'\', this.checked)">'
           + '<span style="font-size:.85rem"><strong>'+esc(f.analyst)+'</strong> — '+esc(f.message)+(f.caseLink?' <a href="'+esc(f.caseLink)+'" target="_blank" rel="noopener" class="case-link">open ↗</a>':'')+'</span>'
           + '</label>'
           + '<span style="display:flex;gap:.4rem;flex-shrink:0">'
-          + '<button class="btn btn-outline btn-sm" onclick="viewAnalystDetail(\''+esc(f.analyst)+'\')">View</button>'
-          + '<button class="btn btn-outline btn-sm" data-tooltip="Mark reviewed" onclick="markAttentionReviewed(\''+esc(f.key)+'\')" style="color:hsl(142,60%,40%);font-weight:700">✓</button>'
+          + '<button class="btn btn-outline btn-sm" onclick="viewAnalystDetail(\''+jsq(f.analyst)+'\')">View</button>'
+          + '<button class="btn btn-outline btn-sm" data-tooltip="Mark reviewed" onclick="markAttentionReviewed(\''+jsq(f.key)+'\')" style="color:hsl(142,60%,40%);font-weight:700">✓</button>'
           + '</span>'
           + '</div>';
       }).join("")
@@ -2925,7 +2963,7 @@ function renderArchivedBanner() {
     + rows.map(function(r){
         return '<div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.5rem .75rem;background:var(--muted-bg);border-radius:.5rem">'
           + '<span style="font-size:.85rem"><strong>'+esc(r.analyst)+'</strong> — '+esc(r.message)+'<br><span style="font-size:.72rem;color:var(--text-muted)">Reviewed by '+esc(r.reviewed_by||"–")+' · '+fmtDateTime(r.reviewed_at)+'</span></span>'
-          + '<button class="btn btn-outline btn-sm" data-tooltip="Restore to Needs Attention" onclick="restoreFlag(\''+esc(r.flag_key)+'\')" style="flex-shrink:0">↺ Restore</button>'
+          + '<button class="btn btn-outline btn-sm" data-tooltip="Restore to Needs Attention" onclick="restoreFlag(\''+jsq(r.flag_key)+'\')" style="flex-shrink:0">↺ Restore</button>'
           + '</div>';
       }).join("")
     + '</div></div>';
@@ -3021,7 +3059,7 @@ function renderTeamContent(data){
     var teammates=(data.teammateRoles||[]).filter(function(a){return HIDDEN_ROLE_LABELS.indexOf(getEffectiveRole(a))===-1;});
     Object.values(groups).forEach(function(g){g.teamCount=teammates.length||g.members.length;});
   }
-  document.getElementById("teamContent").innerHTML=Object.values(groups).map(function(g){return '<div class="team-section"><div class="team-section-header"><span>'+esc(g.label)+'</span><span class="badge">'+(g.teamCount||g.members.length)+' Analyst'+((g.teamCount||g.members.length)===1?'':'s')+'</span></div><div class="team-grid'+(soloView?' team-grid-solo':'')+'">'+g.members.map(function(m){return '<div class="analyst-card" onclick="viewAnalystDetail(\''+esc(m.name)+'\')"><h3>'+esc(m.name)+'</h3><p class="role">'+esc(m.role)+'</p><div class="analyst-meta"><div class="analyst-meta-row"><span>🕐</span><span class="lbl">Total:</span> <strong>'+fmtDurationShort(m.totalSecs)+'</strong></div><div class="analyst-meta-row"><span>📊</span><span class="lbl">Utilization:</span> <strong class="'+(m.util>=75?"util-good":"util-warn")+'">'+m.util+'%</strong></div><div class="analyst-meta-row" title="Time between their first and last tracked activity each day that wasn\'t tracked as anything. It counts against utilization."><span>⏳</span><span class="lbl">Untracked:</span> <strong'+(m.untrackedSecs>=1800?' class="util-warn"':'')+'>'+(m.untrackedSecs>=60?fmtDurationShort(m.untrackedSecs):"None")+'</strong></div><div class="analyst-meta-row"><span>🛡️</span><span class="lbl">Cases:</span> <strong>'+m.caseCount+'</strong></div><div class="analyst-meta-row"><span>⏱️</span><span class="lbl">AHT:</span> <strong>'+fmtSeconds(m.ahtSec)+'</strong></div>'+(m.lastEntry?'<div class="analyst-meta-row"><span>📅</span><span class="lbl">Last Entry:</span> <strong>'+m.lastEntry+'</strong></div>':'')+' </div></div>';}).join("")+'</div></div>';}).join("");
+  document.getElementById("teamContent").innerHTML=Object.values(groups).map(function(g){return '<div class="team-section"><div class="team-section-header"><span>'+esc(g.label)+'</span><span class="badge">'+(g.teamCount||g.members.length)+' Analyst'+((g.teamCount||g.members.length)===1?'':'s')+'</span></div><div class="team-grid'+(soloView?' team-grid-solo':'')+'">'+g.members.map(function(m){return '<div class="analyst-card" onclick="viewAnalystDetail(\''+jsq(m.name)+'\')"><h3>'+esc(m.name)+'</h3><p class="role">'+esc(m.role)+'</p><div class="analyst-meta"><div class="analyst-meta-row"><span>🕐</span><span class="lbl">Total:</span> <strong>'+fmtDurationShort(m.totalSecs)+'</strong></div><div class="analyst-meta-row"><span>📊</span><span class="lbl">Utilization:</span> <strong class="'+(m.util>=75?"util-good":"util-warn")+'">'+m.util+'%</strong></div><div class="analyst-meta-row" title="Time between their first and last tracked activity each day that wasn\'t tracked as anything. It counts against utilization."><span>⏳</span><span class="lbl">Untracked:</span> <strong'+(m.untrackedSecs>=1800?' class="util-warn"':'')+'>'+(m.untrackedSecs>=60?fmtDurationShort(m.untrackedSecs):"None")+'</strong></div><div class="analyst-meta-row"><span>🛡️</span><span class="lbl">Cases:</span> <strong>'+m.caseCount+'</strong></div><div class="analyst-meta-row"><span>⏱️</span><span class="lbl">AHT:</span> <strong>'+fmtSeconds(m.ahtSec)+'</strong></div>'+(m.lastEntry?'<div class="analyst-meta-row"><span>📅</span><span class="lbl">Last Entry:</span> <strong>'+m.lastEntry+'</strong></div>':'')+' </div></div>';}).join("")+'</div></div>';}).join("");
 }
 
 function sortTeamMembers(groups){
@@ -3260,7 +3298,7 @@ function renderDigestRecipientList(list){
   el.innerHTML = list.map(function(r){
     return '<div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.5rem .75rem;border-bottom:1px solid var(--border)">'
       + '<span style="font-size:.85rem;word-break:break-all">'+esc(r.email)+'</span>'
-      + '<button class="btn btn-outline btn-sm" style="flex-shrink:0" onclick="removeDigestRecipientUI(\''+esc(r.email)+'\')">Remove</button>'
+      + '<button class="btn btn-outline btn-sm" style="flex-shrink:0" onclick="removeDigestRecipientUI(\''+jsq(r.email)+'\')">Remove</button>'
       + '</div>';
   }).join("");
 }
@@ -4111,7 +4149,11 @@ function fmtDuration(secs){var h=Math.floor(secs/3600),m=Math.floor((secs%3600)/
 function fmtDurationShort(secs){return Math.floor(secs/3600)+"h "+Math.floor((secs%3600)/60)+"m";}
 function fmtDateTime(iso){if(!iso)return"";return new Date(iso).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});}
 function sum(arr,key){return arr.reduce(function(a,e){return a+(Number(e[key])||0);},0);}
-function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+// v4.4.4: for text inside an inline handler's quoted JS string, e.g. onclick="fn('NAME')". The browser
+// turns &#39; back into ' before running the handler, so esc() alone can't stop a quote breaking out.
+// JS-escape first, then HTML-escape.
+function jsq(s){return esc(String(s==null?"":s).replace(/\\/g,"\\\\").replace(/'/g,"\\'").replace(/\r?\n/g,"\\n").replace(/</g,"\\x3c"));}
 function getWeekStart(d){var s=new Date(d);s.setDate(d.getDate()-d.getDay());s.setHours(0,0,0,0);return s;}
 // v4.4.1: last full week, Sunday to Saturday (weeks start on Sunday here).
 function lastWeekBounds(now){var s=getWeekStart(now);s.setDate(s.getDate()-7);var e=new Date(s);e.setDate(s.getDate()+6);return{start:formatDate(s),end:formatDate(e)};}
